@@ -433,6 +433,14 @@ fn cap02_8_l_idee_videe_par_un_regroupement_est_retiree_et_l_annulation_la_retab
 }
 
 #[test]
+fn apres_deux_regroupements_annuler_ne_defait_que_le_dernier() {
+    let racine = racine_jetable("commandes-r21-deux-regroupements");
+    suite::apres_deux_regroupements_annuler_ne_defait_que_le_dernier(&mut PaireSurFichiers {
+        racine: &racine,
+    });
+}
+
+#[test]
 fn cap02_3_deux_prises_regroupees_restent_deux_captations_d_empreinte_inchangee() {
     let racine = racine_jetable("commandes-cap02-3");
     suite::deux_prises_regroupees_restent_deux_captations(&mut PaireSurFichiers {
@@ -812,6 +820,12 @@ fn cap03_2_le_meme_dossier_importe_deux_fois_n_ajoute_que_son_rapport() {
 fn cap03_3_un_nom_d_origine_se_relit_intact() {
     let racine = racine_jetable("commandes-cap03-3");
     suite::cap03_3_un_nom_d_origine_se_relit_intact(&mut PaireSurFichiers { racine: &racine });
+}
+
+#[test]
+fn la_recherche_ne_lit_pas_le_nom_d_origine() {
+    let racine = racine_jetable("commandes-recherche-nom-d-origine");
+    suite::la_recherche_ne_lit_pas_le_nom_d_origine(&mut PaireSurFichiers { racine: &racine });
 }
 
 #[test]

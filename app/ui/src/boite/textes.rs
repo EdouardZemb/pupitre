@@ -397,4 +397,56 @@ mod tests {
             "3 entrées · empreinte 570cda"
         );
     }
+
+    #[test]
+    fn une_idee_sans_texte_se_nomme_par_le_nom_de_son_fichier() {
+        // Question 4 : sans texte, la case du texte dit le nom de son fichier, le premier nom vu de
+        // sa première captation, après « Fichier : », et le nom de la ligne le porte.
+        let nom = "Démos/Démo d'hiver 2 - 01_06_2015 18.42.m4a";
+        let mut sans_texte = ligne(None, &[]);
+        sans_texte.nom_de_fichier = Some(nom.to_string());
+        sans_texte.provenance = Provenance::Importee {
+            par: Appareil::Etabli,
+            depuis: "import-invente".to_string(),
+        };
+        assert_eq!(
+            texte_de_la_ligne(&sans_texte),
+            "Fichier : Démos/Démo d'hiver 2 - 01_06_2015 18.42.m4a"
+        );
+        assert_eq!(
+            nom_de_la_ligne("3 novembre 2026", &sans_texte),
+            format!(
+                "3 novembre 2026 · Fichier : {nom} · étiquettes — · durée — · non reliée · importée"
+            )
+        );
+        // Avec un texte, le texte ; un texte vide n'en est pas un.
+        let mut avec_texte = sans_texte.clone();
+        avec_texte.texte = Some("Une idée de pont".to_string());
+        assert_eq!(texte_de_la_ligne(&avec_texte), "Une idée de pont");
+        avec_texte.texte = Some(String::new());
+        assert_eq!(texte_de_la_ligne(&avec_texte), format!("Fichier : {nom}"));
+        // Sans l'un ni l'autre, `—`.
+        assert_eq!(texte_de_la_ligne(&ligne(None, &[])), "—");
+    }
+
+    #[test]
+    fn l_annulation_d_un_regroupement_se_dit() {
+        // R21 ; V10 : sous « Regrouper ici (N) », le volet dit qu'« Annuler » ne défait que le
+        // dernier regroupement ; le libellé d'« Annuler » nomme ce geste, par son message.
+        assert_eq!(
+            ANNULER_LE_DERNIER_REGROUPEMENT,
+            "Annuler ne défait que le dernier regroupement : celui de la dernière captation."
+        );
+        let dernier = "Idée du 14 novembre : prise regroupée, idée du 15 novembre retirée";
+        assert_eq!(
+            libelle_d_annulation(Some(dernier)),
+            format!("Annuler : {dernier}")
+        );
+    }
+
+    #[test]
+    fn regrouper_ici_dit_le_nombre_des_captations_a_regrouper() {
+        assert_eq!(libelle_du_regroupement(2), "Regrouper ici (2)");
+        assert_eq!(libelle_du_regroupement(1), "Regrouper ici (1)");
+    }
 }

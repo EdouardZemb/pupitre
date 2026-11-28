@@ -1900,6 +1900,86 @@ pub fn l_idee_videe_par_un_regroupement_est_retiree<P: Paire>(paire: &mut P) {
     rien_n_est_annule(&mut services, &mut contexte);
 }
 
+/// R21 : X notée ; P1 versée sous son idée V1, puis, au lendemain, P2 sous V2 ; P1 puis P2
+/// regroupées dans X, par deux `Regrouper`, comme « Regrouper ici (2) » les envoie. Après chacun,
+/// le geste qu'annuler vise, que l'état du fonds dit et que l'écran nomme (`libelle_d_annulation`),
+/// est le sien : après le second, son message, qui date V2 du 15 novembre. Annuler ne rend que P2
+/// à V2, rétablie ; P1 reste dans X, V1, vidée, reste retirée, et plus rien n'est à annuler.
+pub fn apres_deux_regroupements_annuler_ne_defait_que_le_dernier<P: Paire>(paire: &mut P) {
+    let mut services = paire.neufs();
+    let mut alea = AleaDeTest {
+        graine: 0,
+        appels: 0,
+    };
+    let mut contexte = contexte_de_test(&mut alea);
+    let a_annuler = |services: &Services<P::D, P::C>| {
+        services
+            .etat_du_fonds()
+            .expect("l'état du fonds se lit")
+            .a_annuler
+    };
+    let x = services
+        .noter(&une_note("Un refrain qui monte, en ré"), &mut contexte)
+        .expect("la note X est faite")
+        .idee;
+    let v1 = verser_une_prise(
+        &mut services,
+        PRISE_DE_TEST,
+        &fiche_wav(30_000),
+        &mut contexte,
+    );
+    contexte.heure = LENDEMAIN;
+    let v2 = verser_une_prise(
+        &mut services,
+        b"une seconde prise de test",
+        &fiche_wav(64_000),
+        &mut contexte,
+    );
+
+    for (v, message) in [
+        (
+            &v1,
+            "Idée du 14 novembre : prise regroupée, idée du 14 novembre retirée",
+        ),
+        (
+            &v2,
+            "Idée du 14 novembre : prise regroupée, idée du 15 novembre retirée",
+        ),
+    ] {
+        assert_eq!(
+            services.regrouper(&regroupement(&v.empreinte, &x), &mut contexte),
+            Ok(Faite {
+                avertissement: None
+            })
+        );
+        assert_eq!(a_annuler(&services).as_deref(), Some(message));
+    }
+
+    assert_eq!(
+        services.annuler(&mut contexte),
+        Ok(Faite {
+            avertissement: None
+        })
+    );
+    assert_eq!(
+        services.vue_d_une_idee(&x).map(|vue| vue.captations),
+        Ok(prises(&[&v1.empreinte]))
+    );
+    let vue_de_v2 = services
+        .vue_d_une_idee(&v2.idee)
+        .expect("la vue de V2 se lit");
+    assert_eq!(vue_de_v2.retiree, None);
+    assert_eq!(vue_de_v2.captations, prises(&[&v2.empreinte]));
+    let vue_de_v1 = services
+        .vue_d_une_idee(&v1.idee)
+        .expect("la vue de V1 se lit");
+    assert_eq!(vue_de_v1.retiree, Some(LENDEMAIN));
+    assert_eq!(vue_de_v1.captations, Vec::new());
+    assert_eq!(services.idees(), Ok(vec![x, v2.idee.clone()]));
+    assert_eq!(a_annuler(&services), None);
+    rien_n_est_annule(&mut services, &mut contexte);
+}
+
 /// Deux prises de deux idées, P1 de V1 et P2 de V2, regroupées dans X : X porte deux captations
 /// distinctes, d'empreintes celles que le versement a rendues, celles de leurs octets, que les
 /// captations relisent.
@@ -2777,10 +2857,13 @@ fn les_operations_sur_une_requete<D: Documents, C: Captations>(services: &mut Se
 }
 
 /// Sur `services`, dont le fonds est né, à `LENDEMAIN`, sous un aléa de graine 2 : un import entier
-/// de `Démos/a.wav` et du jeu de stems `Jeu A` (`basse.wav`, `voix.wav`), conduit par `importer`
-/// (son ouverture, la prise versée, les deux stems copiés, la prise en stems, sa clôture) ; puis
-/// l'origine de la prise déclarée de la main de Sacha, et le type de la basse gardé, chacun fait
-/// sans avertissement.
+/// de `Démos/a.wav`, d'un WAV sans nom en UTF-8 et du jeu de stems `Jeu A` (`basse.wav`,
+/// `voix.wav`), conduit par `importer` (son ouverture, les deux prises versées, les deux stems
+/// copiés, la prise en stems, sa clôture) ; puis l'origine de `Démos/a.wav` déclarée de la main de
+/// Sacha, celle de la prise sans nom générée par Forge inventée (« Origine déclarée pour cette
+/// prise : … »), et le type de la basse gardé, chacun fait sans avertissement ; puis un second
+/// import, des octets de `Démos/a.wav` sous `Copies/a.wav` (son ouverture, le nom d'origine
+/// ajouté, « Import du … : nom d'origine ajouté », sa clôture).
 fn les_operations_de_l_import<P: Paire>(paire: &mut P, services: &mut Services<P::D, P::C>) {
     let mut alea = AleaDeTest {
         graine: 2,
@@ -2793,10 +2876,12 @@ fn les_operations_de_l_import<P: Paire>(paire: &mut P, services: &mut Services<P
     let a = wav_de(8_000, 121);
     let basse = wav_de(8_000, 122);
     let voix = wav_de(8_000, 123);
+    let sans_nom = wav_de(8_000, 124);
     let source = paire.source(
         Some(DOSSIER_VERSE),
         &[
             (Some("Démos/a.wav"), a.clone()),
+            (None, sans_nom.clone()),
             (Some("Jeu A/basse.wav"), basse.clone()),
             (Some("Jeu A/voix.wav"), voix.clone()),
         ],
@@ -2820,6 +2905,13 @@ fn les_operations_de_l_import<P: Paire>(paire: &mut P, services: &mut Services<P
         ),
         fait()
     );
+    assert_eq!(
+        services.declarer_une_origine(
+            &declaration_sur_la_prise(&sans_nom, generee("Forge inventée")),
+            &mut contexte
+        ),
+        fait()
+    );
     let e_basse = empreinte(&basse);
     let e_voix = empreinte(&voix);
     let prise = empreinte(&rapport::manifeste(&[e_basse.as_str(), e_voix.as_str()]));
@@ -2834,12 +2926,16 @@ fn les_operations_de_l_import<P: Paire>(paire: &mut P, services: &mut Services<P
         ),
         fait()
     );
+    let copies = paire.source(Some(DOSSIER_VERSE), &[(Some("Copies/a.wav"), a)], &[]);
+    importer(services, &copies, &[], &mut contexte);
 }
 
 /// I28 sur l'historique (§ 70 · 3) : sur le fonds de chaque geste, où une requête est aussi
 /// enregistrée, renommée et supprimée (`les_operations_sur_une_requete`), puis un import entier
-/// conduit, une origine déclarée et un type gardé (`les_operations_de_l_import`), chaque message
-/// du journal est celui d'une opération connue (`message_connu`). `message_connu` refuse « Idée du
+/// conduit, deux origines déclarées, l'une sur une prise nommée, l'autre sur une prise sans nom,
+/// un type gardé, et un second import des mêmes octets sous un autre chemin, qui ajoute un nom
+/// (`les_operations_de_l_import`), chaque message du journal est celui d'une opération connue
+/// (`message_connu`). `message_connu` refuse « Idée du
 /// 3 novembre : autre chose », une forme qu'aucune opération n'écrit, « Annulé : Idée du
 /// 3 novembre notée », une note, qu'annuler ne vise pas, des messages bien formés hors d'une date
 /// que le noyau n'écrit pas (un jour 0, 1, 01, 03 ou 32, un mois inconnu) ou d'une étiquette vide,
@@ -2855,10 +2951,11 @@ pub fn l_historique_ne_porte_que_des_operations_connues<P: Paire>(paire: &mut P)
     les_operations_sur_une_requete(&mut services);
     les_operations_de_l_import(paire, &mut services);
     let journal = services.journal().expect("le journal se lit");
-    // Les dix-neuf modifications du fonds de chaque geste, les trois de la requête, puis les six
-    // de l'import : son ouverture, la prise versée, la prise en stems, sa clôture, l'origine
-    // déclarée et le type gardé.
-    assert_eq!(journal.len(), 19 + 3 + 6, "{journal:?}");
+    // Les dix-neuf modifications du fonds de chaque geste, les trois de la requête, les huit du
+    // premier import et de ce qui le suit : son ouverture, les deux prises versées, la prise en
+    // stems, sa clôture, les deux origines déclarées et le type gardé ; puis les trois du second
+    // import : son ouverture, le nom d'origine ajouté et sa clôture.
+    assert_eq!(journal.len(), 19 + 3 + 8 + 3, "{journal:?}");
     for entree_du_journal in &journal {
         assert!(
             message_connu(&entree_du_journal.message),
@@ -6587,6 +6684,44 @@ pub fn cap03_3_un_nom_d_origine_se_relit_intact<P: Paire>(paire: &mut P) {
     assert_eq!(idees_des_lignes(&lignes), vec![vue.idee.clone()]);
     assert_eq!(lignes[0].texte.as_deref(), Some(texte));
     assert_eq!(lignes[0].nom_de_fichier, None);
+}
+
+/// Question 4 : une idée importée sans texte, de nom `Démo 1.wav`, porte ce nom dans sa ligne
+/// (`nom_de_fichier`), mais la requête de texte « demo » ne la trouve pas : la recherche ne lit que
+/// le texte d'une idée, jamais le nom d'origine de ses captations. L'idée notée « Une démo de
+/// pont », elle, se trouve : seul le nom d'origine échappe à la recherche.
+pub fn la_recherche_ne_lit_pas_le_nom_d_origine<P: Paire>(paire: &mut P) {
+    let mut services = paire.neufs();
+    let mut alea = AleaDeTest {
+        graine: 0,
+        appels: 0,
+    };
+    let mut contexte = contexte_de_test(&mut alea);
+    let source = paire.source(
+        Some(DOSSIER_VERSE),
+        &[(Some("Démo 1.wav"), wav_de(8_000, 41))],
+        &[],
+    );
+    importer(&mut services, &source, &[], &mut contexte);
+    let importee = la_seule_idee(&services).idee;
+    let notee = services
+        .noter(&une_note("Une démo de pont"), &mut contexte)
+        .expect("la note est faite")
+        .idee;
+
+    let lignes = la_boite(&services).lignes;
+    let ligne = lignes
+        .iter()
+        .find(|ligne| ligne.idee == importee)
+        .expect("l'idée importée a sa ligne");
+    assert_eq!(ligne.texte, None);
+    assert_eq!(ligne.nom_de_fichier.as_deref(), Some("Démo 1.wav"));
+
+    let demo = services
+        .boite(&boite_de_la_requete(cherche("demo")))
+        .expect("la boîte se lit");
+    assert_eq!(idees_des_lignes(&demo.lignes), vec![notee]);
+    assert_eq!(demo.retenues, 1);
 }
 
 /// CAP-03 · 4, en part, sans morceaux : `Pont v1.wav`, `Pont v2.wav`, `Pont.mid` et `Pont.txt`

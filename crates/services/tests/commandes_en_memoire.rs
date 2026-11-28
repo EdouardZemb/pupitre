@@ -187,6 +187,11 @@ fn cap02_8_l_idee_videe_par_un_regroupement_est_retiree_et_l_annulation_la_retab
 }
 
 #[test]
+fn apres_deux_regroupements_annuler_ne_defait_que_le_dernier() {
+    suite::apres_deux_regroupements_annuler_ne_defait_que_le_dernier(&mut PaireEnMemoire);
+}
+
+#[test]
 fn cap02_3_deux_prises_regroupees_restent_deux_captations_d_empreinte_inchangee() {
     suite::deux_prises_regroupees_restent_deux_captations(&mut PaireEnMemoire);
 }
@@ -450,6 +455,11 @@ fn cap03_2_le_meme_dossier_importe_deux_fois_n_ajoute_que_son_rapport() {
 #[test]
 fn cap03_3_un_nom_d_origine_se_relit_intact() {
     suite::cap03_3_un_nom_d_origine_se_relit_intact(&mut PaireEnMemoire);
+}
+
+#[test]
+fn la_recherche_ne_lit_pas_le_nom_d_origine() {
+    suite::la_recherche_ne_lit_pas_le_nom_d_origine(&mut PaireEnMemoire);
 }
 
 #[test]

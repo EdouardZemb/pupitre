@@ -115,6 +115,88 @@ pub(super) fn argument<T: Serialize>(commande: &T) -> Option<serde_json::Value> 
 mod tests {
     use super::*;
     use crate::boite::tests::decalage_de_paris;
+    use commandes::{Captation, Regrouper, Sorte};
+
+    /// Une prise inventée, d'empreinte `empreinte`.
+    fn prise(empreinte: &str) -> Captation {
+        Captation {
+            sorte: Sorte::Prise,
+            empreinte: empreinte.to_string(),
+        }
+    }
+
+    /// Deux prises choisies, de deux idées nées le 25 octobre 2026 : l'une à 0 h 30 UTC, à l'heure
+    /// d'été, l'autre à 9 h UTC, à l'heure d'hiver.
+    fn deux_prises_choisies() -> [(Captation, i64); 2] {
+        [
+            (prise("prise-a"), 1_792_888_200),
+            (prise("prise-b"), 1_792_918_800),
+        ]
+    }
+
+    /// La naissance de la cible : le 17 novembre 2026 à 9 h UTC, à l'heure d'hiver.
+    const LE_DE_LA_CIBLE: i64 = 1_794_906_000;
+
+    #[test]
+    fn regrouper_envoie_une_commande_par_captation_choisie() {
+        // Un `Regrouper` par prise choisie, dans l'ordre du choix, vers la cible : chacun date la
+        // cible au décalage de sa naissance, et la source au décalage de la sienne, jamais à celui
+        // du geste.
+        let choisies = deux_prises_choisies();
+        assert_eq!(
+            commandes_de_regroupement(&choisies, "cible", LE_DE_LA_CIBLE, &[], decalage_de_paris),
+            vec![
+                Regrouper {
+                    captation: prise("prise-a"),
+                    cible: "cible".to_string(),
+                    decalage_minutes: 60,
+                    decalage_source_minutes: 120,
+                },
+                Regrouper {
+                    captation: prise("prise-b"),
+                    cible: "cible".to_string(),
+                    decalage_minutes: 60,
+                    decalage_source_minutes: 60,
+                },
+            ]
+        );
+        // Choisies dans l'autre ordre, elles partent dans l'autre ordre.
+        let [a, b] = choisies;
+        let ordre: Vec<String> =
+            commandes_de_regroupement(&[b, a], "cible", LE_DE_LA_CIBLE, &[], decalage_de_paris)
+                .into_iter()
+                .map(|commande| commande.captation.empreinte)
+                .collect();
+        assert_eq!(ordre, ["prise-b", "prise-a"]);
+    }
+
+    #[test]
+    fn une_captation_deja_dans_la_cible_ne_se_regroupe_pas() {
+        // La cible porte déjà la prise A : seule B part, et « Regrouper ici » n'en compte qu'une.
+        let choisies = deux_prises_choisies();
+        let deja = [prise("prise-a")];
+        let commandes =
+            commandes_de_regroupement(&choisies, "cible", LE_DE_LA_CIBLE, &deja, decalage_de_paris);
+        let parties: Vec<Captation> = commandes
+            .into_iter()
+            .map(|commande| commande.captation)
+            .collect();
+        assert_eq!(parties, [prise("prise-b")]);
+        assert_eq!(a_regrouper_dans(&choisies, &deja).count(), 1);
+        // La cible les porte toutes : rien ne part, et rien n'est à regrouper.
+        let toutes = [prise("prise-b"), prise("prise-a")];
+        assert_eq!(
+            commandes_de_regroupement(
+                &choisies,
+                "cible",
+                LE_DE_LA_CIBLE,
+                &toutes,
+                decalage_de_paris
+            ),
+            Vec::<Regrouper>::new()
+        );
+        assert_eq!(a_regrouper_dans(&choisies, &toutes).count(), 0);
+    }
 
     #[test]
     fn une_touche_tenue_n_envoie_rien() {
