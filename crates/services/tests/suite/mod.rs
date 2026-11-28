@@ -2932,20 +2932,19 @@ fn les_operations_de_l_import<P: Paire>(paire: &mut P, services: &mut Services<P
 
 /// I28 sur l'historique (§ 70 · 3) : sur le fonds de chaque geste, où une requête est aussi
 /// enregistrée, renommée et supprimée (`les_operations_sur_une_requete`), puis un import entier
-/// conduit, deux origines déclarées, l'une sur une prise nommée, l'autre sur une prise sans nom,
-/// un type gardé, et un second import des mêmes octets sous un autre chemin, qui ajoute un nom
+/// conduit, deux origines déclarées, l'une sur une prise nommée, l'autre sur une prise sans nom, un
+/// type gardé, et un second import des mêmes octets sous un autre chemin, qui ajoute un nom
 /// (`les_operations_de_l_import`), chaque message du journal est celui d'une opération connue
-/// (`message_connu`). `message_connu` refuse « Idée du
-/// 3 novembre : autre chose », une forme qu'aucune opération n'écrit, « Annulé : Idée du
-/// 3 novembre notée », une note, qu'annuler ne vise pas, des messages bien formés hors d'une date
-/// que le noyau n'écrit pas (un jour 0, 1, 01, 03 ou 32, un mois inconnu) ou d'une étiquette vide,
-/// d'une requête enregistrée, un nom vide, une autre forme, ou « Annulé : » suivi d'une opération
-/// sur elle, qu'annuler ne vise pas, et, de l'import, une autre forme, des ajouts hors de leur
-/// ordre ou en double, une portée ou un nom de générateur vides, un type qui n'est pas un libellé,
-/// ou « Annulé : » suivi d'une opération de l'import ; il reconnaît la genèse, la naissance, une
-/// migration, un exemple de chaque forme d'une note, d'un versement, d'un geste de tri, d'une
-/// opération sur une requête enregistrée et d'une opération de l'import, et « Annulé : » suivi de
-/// chaque forme d'un geste de tri.
+/// (`message_connu`). `message_connu` refuse « Idée du 3 novembre : autre chose », une forme
+/// qu'aucune opération n'écrit, « Annulé : Idée du 3 novembre notée », une note, qu'annuler ne vise
+/// pas, des messages bien formés hors d'une date que le noyau n'écrit pas (un jour 0, 1, 01, 03 ou
+/// 32, un mois inconnu) ou d'une étiquette vide, d'une requête enregistrée, un nom vide, une autre
+/// forme, ou « Annulé : » suivi d'une opération sur elle, qu'annuler ne vise pas, et, de l'import,
+/// une autre forme, des ajouts hors de leur ordre ou en double, une portée ou un nom de générateur
+/// vides, un type qui n'est pas un libellé, ou « Annulé : » suivi d'une opération de l'import ; il
+/// reconnaît la genèse, la naissance, une migration, un exemple de chaque forme d'une note, d'un
+/// versement, d'un geste de tri, d'une opération sur une requête enregistrée et d'une opération de
+/// l'import, et « Annulé : » suivi de chaque forme d'un geste de tri.
 pub fn l_historique_ne_porte_que_des_operations_connues<P: Paire>(paire: &mut P) {
     let mut services = le_fonds_de_chaque_geste(paire, &mut |_, _, _| {});
     les_operations_sur_une_requete(&mut services);

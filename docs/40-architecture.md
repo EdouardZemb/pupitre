@@ -515,7 +515,7 @@ script de l'interface, dont le chargeur en ligne que Trunk écrit dans `index.ht
 | `default-src` | `'self'` | Rien que les fichiers de l'application |
 | `script-src` | `'self' 'wasm-unsafe-eval'` | L'interface est un module WebAssembly, que la WebView compile ; son seul script en ligne, le chargeur de Trunk, n'est admis que par l'empreinte que Tauri ajoute ; ni `'unsafe-inline'`, ni `eval` |
 | `style-src` | `'self'` | La feuille de style de l'interface. Un style calculé se pose propriété par propriété (`style:left=…` en Leptos, soit `style.setProperty`), jamais par un attribut `style`, que la CSP refuse, ni par `cssText`, que la CSP admet mais que le contrôle statique de l'interface refuse, pour qu'un style calculé ne se pose que d'une façon. Les trois styles calculés d'INC-0 (`app/ui/src/vue_table.rs` : `place_du_recouvrement`, `place_de_la_palette` et `largeur_de_la_fiche`, que pose `app/ui/src/panneau_palette.rs`) sont passés en propriétés au lot 1, avant que la CSP ne soit posée |
-| `img-src`, `media-src` | `'self'`, et le protocole des captations, `captation`, qui s'écrit `http://captation.localhost` sous Windows et Android, comme le canal des commandes | Une photo, une prise, un stem : le côté natif les sert par leur empreinte, en lecture seule, et rien d'autre ; jusqu'à la tranche 5 du lot 1, le gestionnaire du protocole refuse toute requête (404, corps vide). Le protocole de fichiers de Tauri (`asset:`), qui sert tout un dossier, n'est pas employé. Si `useHttpsScheme` est un jour posé, la valeur passe en `https` |
+| `img-src`, `media-src` | `'self'`, et le protocole des captations, `captation`, qui s'écrit `http://captation.localhost` sous Windows et Android, comme le canal des commandes | Une prise, un stem, puis une photo, quand le lot 2 apportera les photos : le côté natif les sert par leur empreinte, en lecture seule, et rien d'autre, par un gestionnaire enregistré en asynchrone (« Le protocole des captations », plus bas). Le protocole de fichiers de Tauri (`asset:`), qui sert tout un dossier, n'est pas employé. Si `useHttpsScheme` est un jour posé, la valeur passe en `https` |
 | `connect-src` | `'self'`, et le canal des commandes de Tauri, `http://ipc.localhost`, sa forme sous Windows et Android ; `ipc:`, sa forme sur les plateformes qui ne sont pas des cibles, n'est pas admis | L'interface ne lit que ses propres fichiers, son module WebAssembly compris, et ne parle qu'au côté natif ; la synchronisation se fait de ce côté-là ([ADR-022](adr/adr-022-documents-cote-natif.md)) |
 | `object-src`, `frame-src`, `base-uri`, `form-action` | `'none'` | Rien à incorporer, rien à envoyer |
 
@@ -529,6 +529,60 @@ La comparaison porte sur `tauri.conf.json`, avant que Tauri n'y ajoute, à la co
 les empreintes des scripts. Aucun `devCsp` : sous `cargo tauri dev`, la fenêtre charge
 `trunk serve` (`devUrl`), que Tauri ne sert pas, et aucune CSP ne s'y applique ; seule
 l'application construite porte la CSP, et aucun job ne lance `cargo tauri dev`.
+
+**Le protocole des captations** sert à la lecture simple l'audio d'une prise ou d'un stem
+([CAP-03](20-sfd/21-capter-et-organiser.md#cap-03--importer-un-fonds-existant)), et rien
+d'autre. Ce n'est pas une commande, et les droits ne le nomment pas
+([ADR-022](adr/adr-022-documents-cote-natif.md)) : son gestionnaire, du côté natif, en est
+la frontière.
+
+- `run()` l'enregistre en asynchrone (`register_asynchronous_uri_scheme_protocol`), jamais
+  en synchrone, dont le gestionnaire tiendrait le fil de la WebView pendant la lecture du
+  disque ; un test d'I31 le vérifie. Chaque requête part en tâche, puis passe au fil du
+  fonds en une seule demande courte, comme une unité de l'import : elle se sert entre deux
+  unités de l'import, sans attendre sa fin. La racine des données reste au fil : le
+  gestionnaire ne connaît aucun chemin.
+- Le chemin est `/` suivi de l'empreinte, 64 chiffres hexadécimaux en minuscules :
+  `http://captation.localhost/<empreinte>`. Tout autre chemin rend 404.
+- Il ne sert que l'audio d'une prise ou d'un stem dont le format a un type, d'après la table
+  ci-dessous, et dont la captation est rangée ; un fonds en lecture seule les sert encore.
+  Le reste rend 404 : une empreinte inconnue, un MIDI versé seul ou d'un stem, un texte
+  versé, un manifeste, un rapport d'import, un fichier illisible, qui n'a pas de format, une
+  prise `caf` ou `wma`, versée mais non servie (R3).
+- Ses réponses suivent les règles du noyau (`noyau::donnees::protocole`). `GET` et `HEAD`
+  seuls, sinon 405 et `Allow: GET, HEAD`. Sans en-tête `Range`, ou d'une autre unité que
+  `bytes`, 200 et le fichier entier s'il tient en 1 048 576 octets, sinon 206 et ses
+  1 048 576 premiers octets. Une plage d'octets (`bytes=a-b`, `bytes=a-`, `bytes=-n`), 206,
+  bornée à 1 048 576 octets et à la fin du fichier. Une plage impossible (au-delà de la fin,
+  à l'envers, `bytes=-0`, sur un fichier vide, plusieurs plages, toute autre forme), 416 et
+  `Content-Range: bytes */<taille>`. Chaque réponse porte `Accept-Ranges: bytes` et
+  `X-Content-Type-Options: nosniff` ; 200 et 206, `Content-Type` et `Content-Length` ; 206,
+  `Content-Range`. `HEAD` rend les en-têtes de `GET`, sans corps. Un refus du fil ou du
+  disque rend 500, sans corps : aucune réponse ne porte de message.
+- Chaque plage se lit du disque à sa requête, et le fichier se referme aussitôt : le
+  protocole ne tient aucun fichier ouvert entre deux requêtes.
+
+La table des types, fermée, dit le type de chaque format servi
+(`protocole::type_du_format`) :
+
+| Format versé | Type envoyé |
+|---|---|
+| `wav` | `audio/wav` |
+| `flac` | `audio/flac` |
+| `mp3` | `audio/mpeg` |
+| `m4a` | `audio/mp4` |
+| `ogg` | `audio/ogg` |
+| `aiff` | `audio/aiff` |
+
+La lecture simple demande ce même type à l'appareil (`canPlayType`) avant de montrer son
+lecteur, et ne demande rien d'un format qui n'en a pas : une réponse ni `maybe` ni
+`probably`, un format sans type ou une lecture qui échoue montrent « Lecture impossible sur
+cet appareil. », sans erreur ni bandeau. Un texte versé et un rapport d'import ne passent
+pas par le protocole : chacun se lit par une commande, relu contre son empreinte, puis lu
+par les règles du noyau. `lire_un_texte_verse` rend le texte, que l'interface écrit comme
+texte ; `lire_un_rapport` rend les comptes du rapport, que rend aussi la clôture de
+l'import, et que son écran montre. La CSP ne change pas : `media-src` admettait déjà
+`http://captation.localhost`.
 
 **Les droits de Tauri** ne permettent à l'interface que ce qu'ils nomment.
 

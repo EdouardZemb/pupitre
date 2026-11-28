@@ -166,7 +166,9 @@ pub fn BoiteDIdees(etat: Etat, boite: EtatDeLaBoite) -> impl IntoView {
     });
     // `Ctrl+Z`, hors d'un champ de texte, annule le dernier geste de tri tant que la boîte se
     // montre ; une touche tenue ne le répète pas. Échap ferme le volet ouvert (`echap_ferme`), sauf
-    // dans la recherche de l'en-tête, où le navigateur vide le champ, et pendant une composition.
+    // dans la recherche de l'en-tête, où le navigateur vide le champ, et pendant une composition ;
+    // celui de l'import, tant que l'import se conduit, ne se ferme pas (`cible_de_fermeture`) :
+    // Échap n'y fait rien.
     let ecouteur = window_event_listener(leptos::ev::keydown, move |ev| {
         if !ev.repeat() && ctrl_z_annule(&ev.key(), ev.ctrl_key(), dans_un_champ_de_texte(&ev)) {
             ev.prevent_default();

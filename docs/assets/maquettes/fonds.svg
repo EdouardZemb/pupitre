@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1060" width="1200" height="1060" font-family="Helvetica, Arial, sans-serif">
   <title>Maquette — le fonds (établi)</title>
-  <rect width="1200" height="600" fill="#ffffff"/>
+  <rect width="1200" height="1060" fill="#ffffff"/>
 
   <!-- Cadre de l'établi -->
   <rect x="10" y="10" width="1180" height="580" rx="10" fill="#ffffff" stroke="#111" stroke-width="2"/>
@@ -49,8 +49,11 @@
     <rect x="30" y="500" width="92" height="28" rx="5" fill="#fff" stroke="#111"/><text x="76" y="519" text-anchor="middle">Promouvoir</text>
     <rect x="130" y="500" width="70" height="28" rx="5" fill="#fff" stroke="#111"/><text x="165" y="519" text-anchor="middle">Relier</text>
     <rect x="208" y="500" width="84" height="28" rx="5" fill="#fff" stroke="#111"/><text x="250" y="519" text-anchor="middle">Étiqueter</text>
+    <!-- Importer un dossier… : ouvre la boîte de dossier du système, puis le volet de l'import
+         (dessiné sous l'établi) ; pendant l'import, ramène ce volet sans rien inspecter (CAP-03) -->
+    <rect x="30" y="534" width="150" height="28" rx="5" fill="#fff" stroke="#111"/><text x="105" y="553" text-anchor="middle">Importer un dossier…</text>
   </g>
-  <text x="34" y="560" font-size="12" fill="#555">Rapprochements : à la demande seulement (CAP-05)</text>
+  <text x="34" y="582" font-size="12" fill="#555">Rapprochements : à la demande seulement (CAP-05)</text>
 
   <!-- Colonne centrale : morceaux -->
   <path d="M340 80 V575" stroke="#bbb"/>
@@ -181,5 +184,86 @@
     <text x="958" y="398">File d'analyse : 2 prises</text>
     <text x="958" y="418">Certificat : 61 jours</text>
     <text x="958" y="438">Disque : 38 % utilisé</text>
+  </g>
+
+  <!-- Le volet de l'import (§ 50 · 3.1, CAP-03) : il s'ouvre à droite de la liste, comme le volet
+       de l'idée. Il est dessiné ici sous l'établi, en trois moments du même volet : avant de
+       verser, pendant l'import, clos. Aucun identifiant ni empreinte ; rien ne se dit par la seule
+       couleur : une proposition en attente est en italique avec « ~ », un choix se dit par sa
+       marque, « Fermer » inactif par son texte. -->
+  <rect x="10" y="610" width="1180" height="440" rx="10" fill="#ffffff" stroke="#111" stroke-width="2"/>
+  <text x="32" y="642" font-size="17" font-weight="700" fill="#111">Le volet de l'import</text>
+  <text x="230" y="642" font-size="12" fill="#555">à droite de la liste, comme le volet de l'idée · trois moments du même volet</text>
+  <path d="M10 656 H1190" stroke="#111" stroke-width="2"/>
+
+  <!-- 1 · Avant de verser : le dossier inspecté, ses fichiers par nature, la taille à verser et la
+       place libre ; un cadre par dossier, sa proposition en attente, ses déclarations ; « Verser » -->
+  <g font-size="12" fill="#111">
+    <text x="30" y="686" font-size="11" fill="#555">1 · avant de verser</text>
+    <rect x="30" y="694" width="370" height="342" rx="6" fill="#fff" stroke="#111"/>
+    <text x="44" y="720" font-size="15" font-weight="700">Importer un dossier</text>
+    <rect x="322" y="704" width="66" height="24" rx="5" fill="#fff" stroke="#111"/><text x="355" y="720" text-anchor="middle">Fermer</text>
+    <text x="44" y="746" font-weight="700">Démos</text>
+    <text x="44" y="766">83 fichiers : 77 audio, 2 MIDI, 2 textes, 2 ignorés</text>
+    <text x="44" y="784">À verser : 0,1 Go ; place libre : 12,3 Go</text>
+    <!-- Un dossier : son chemin, ses fichiers audio, le jeu proposé, qui ne coche rien (CAP-03 · 8),
+         la case « Jeu de stems » et l'origine -->
+    <rect x="44" y="798" width="342" height="170" rx="4" fill="#fff" stroke="#111"/>
+    <text x="56" y="818" font-weight="700">Démos/Jeu A</text>
+    <text x="56" y="838">3 fichiers audio</text>
+    <text x="56" y="856" font-style="italic">~ jeu de stems proposé, en attente</text>
+    <rect x="56" y="866" width="12" height="12" fill="#fff" stroke="#111"/><text x="76" y="877">Jeu de stems</text>
+    <text x="56" y="900">Origine :</text>
+    <circle cx="62" cy="916" r="6" fill="#fff" stroke="#111"/><circle cx="62" cy="916" r="3" fill="#111"/><text x="74" y="920">Aucune origine</text>
+    <circle cx="180" cy="916" r="6" fill="#fff" stroke="#111"/><text x="192" y="920">De la main de Sacha</text>
+    <circle cx="62" cy="942" r="6" fill="#fff" stroke="#111"/><text x="74" y="946">Générée par</text>
+    <rect x="150" y="932" width="222" height="22" rx="3" fill="#fff" stroke="#111"/><text x="158" y="947" fill="#555">Nom du générateur</text>
+    <text x="44" y="986" font-size="11" fill="#555">… un cadre par dossier</text>
+    <rect x="44" y="998" width="70" height="28" rx="5" fill="#fff" stroke="#111"/><text x="79" y="1017" text-anchor="middle">Verser</text>
+  </g>
+
+  <!-- 2 · Pendant l'import : « Fermer » reste visible, inactif, et Échap ne ferme rien ; l'avancée,
+       dans une région de statut, tous les dix fichiers, au dernier et à l'arrêt ; « Arrêter » arrête
+       entre deux versements, l'import restant ouvert -->
+  <g font-size="12" fill="#111">
+    <text x="415" y="686" font-size="11" fill="#555">2 · pendant l'import</text>
+    <rect x="415" y="694" width="370" height="342" rx="6" fill="#fff" stroke="#111"/>
+    <text x="429" y="720" font-size="15" font-weight="700">Importer un dossier</text>
+    <rect x="707" y="704" width="66" height="24" rx="5" fill="#fff" stroke="#111" stroke-dasharray="4 3"/><text x="740" y="720" text-anchor="middle" fill="#555">Fermer</text>
+    <text x="429" y="744" font-size="11" fill="#555">« Fermer » inactif ; Échap ne ferme rien</text>
+    <text x="429" y="768" font-weight="700">Démos</text>
+    <text x="429" y="788">83 fichiers : 77 audio, 2 MIDI, 2 textes, 2 ignorés</text>
+    <rect x="429" y="802" width="342" height="34" rx="4" fill="#fff" stroke="#111"/>
+    <text x="441" y="824" font-size="13" font-weight="700">10 fichiers versés sur 81</text>
+    <text x="429" y="854" font-size="11" fill="#555">tous les dix fichiers, au dernier et à l'arrêt</text>
+    <rect x="429" y="866" width="72" height="28" rx="5" fill="#fff" stroke="#111"/><text x="465" y="885" text-anchor="middle">Arrêter</text>
+    <path d="M429 914 H771" stroke="#111" stroke-dasharray="4 3"/>
+    <text x="429" y="934" font-size="11" fill="#555">après « Arrêter »</text>
+    <text x="429" y="956" font-size="13" font-weight="700">13 fichiers versés sur 81</text>
+    <text x="429" y="976">L'import s'est arrêté ; il reste ouvert.</text>
+  </g>
+
+  <!-- 3 · Clos : le rapport, compte par compte, les nombres groupés par trois chiffres ; puis
+       l'origine de chaque dossier, à déclarer après coup -->
+  <g font-size="12" fill="#111">
+    <text x="800" y="686" font-size="11" fill="#555">3 · clos</text>
+    <rect x="800" y="694" width="370" height="342" rx="6" fill="#fff" stroke="#111"/>
+    <text x="814" y="720" font-size="15" font-weight="700">Importer un dossier</text>
+    <rect x="1092" y="704" width="66" height="24" rx="5" fill="#fff" stroke="#111"/><text x="1125" y="720" text-anchor="middle">Fermer</text>
+    <text x="814" y="746" font-weight="700">Démos</text>
+    <text x="814" y="766">83 fichiers : 77 audio, 2 MIDI, 2 textes, 2 ignorés</text>
+    <text x="814" y="796" font-size="14" font-weight="700">Rapport d'import</text>
+    <g font-size="11">
+      <text x="814" y="818">Vus : 83 fichiers, 98 567 168 octets</text>
+      <text x="814" y="836">Versés : 79 fichiers, 96 468 992 octets</text>
+      <text x="814" y="854">Dédoublonnés : 2 fichiers, 2 097 152 octets</text>
+      <text x="814" y="872">Illisibles, parmi les versés : 1 fichier, 4 096 octets</text>
+      <text x="814" y="890">Ignorés : 2 fichiers, 1 024 octets</text>
+      <text x="814" y="908">Sans nom, parmi les versés : 0 fichier, 0 octet</text>
+      <text x="814" y="926">Origines changées : 0</text>
+    </g>
+    <text x="814" y="956" font-size="13" font-weight="700">Origine des dossiers</text>
+    <text x="814" y="976">Démos/Jeu A</text>
+    <rect x="814" y="986" width="220" height="26" rx="5" fill="#fff" stroke="#111"/><text x="924" y="1004" text-anchor="middle">Déclarer l'origine de ce dossier…</text>
   </g>
 </svg>

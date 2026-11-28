@@ -1,17 +1,20 @@
-//! La boîte d'idées à l'écran, zone du fonds (CAP-02, CAP-06, CAP-07 ; questions 25 à 30). En
-//! tête, le champ « Noter une idée », toujours présent, le compte, et sous une requête qui pose un
-//! critère sa réponse, « Ranger par : », les critères de la requête en cours (« Contenu : »,
-//! « Date : », « Étiquette : », « Durée : », « État : », « Provenance : »), les requêtes
-//! enregistrées (les choisir, en enregistrer une, la renommer, la supprimer) et les gestes :
-//! relier, annuler, les idées retirées, le journal du fonds. Dessous, la liste en fenêtre, réponse
-//! de la requête en cours, des lignes de hauteur fixe que suivent son défilement et la taille de
-//! la fenêtre de l'application, jamais une minuterie (I18) ; sans idée interrogée, la page du
-//! fonds vide la cache et dit, par des constats, ce qu'il en est. À droite de la liste, le volet
-//! de l'idée choisie, celui des idées retirées, ou celui du journal du fonds, en lecture seule ;
-//! Échap ferme le volet ouvert comme « Fermer », sauf dans la recherche. Après chaque commande,
-//! l'interface relit l'état du fonds et les fenêtres, et le bandeau reçoit l'issue ; seul le
-//! refus d'une lecture y passe, jamais une lecture réussie. `Ctrl+Z`, hors d'un champ de texte,
-//! annule le dernier geste de tri.
+//! La boîte d'idées à l'écran, zone du fonds (CAP-02, CAP-03, CAP-06, CAP-07 ; questions 25 à
+//! 30). En tête, le champ « Noter une idée », toujours présent, le compte, et sous une requête qui
+//! pose un critère sa réponse, « Ranger par : », les critères de la requête en cours
+//! (« Contenu : », « Date : », « Étiquette : », « Durée : », « État : », « Provenance : »), les
+//! requêtes enregistrées (les choisir, en enregistrer une, la renommer, la supprimer) et les
+//! gestes : relier, annuler, les idées retirées, le journal du fonds et « Importer un dossier… ».
+//! Dessous, la liste en fenêtre, réponse de la requête en cours, des lignes de hauteur fixe que
+//! suivent son défilement et la taille de la fenêtre de l'application, jamais une minuterie
+//! (I18) ; sans idée interrogée, la page du fonds vide la cache et dit, par des constats, ce qu'il
+//! en est, et, hors de la lecture seule, propose d'importer. À droite de la liste, le volet de
+//! l'idée choisie, ses captations, leur lecture simple et leur regroupement, celui des idées
+//! retirées, celui du journal du fonds, en lecture seule, ou celui de l'import, ses déclarations,
+//! son avancée et son rapport. Échap ferme le volet ouvert comme « Fermer », sauf dans la
+//! recherche, et sauf celui de l'import tant que l'import se conduit : rien ne se ferme alors.
+//! Après chaque commande, l'interface relit l'état du fonds et les fenêtres, et le bandeau reçoit
+//! l'issue ; seul le refus d'une lecture y passe, jamais une lecture réussie. `Ctrl+Z`, hors d'un
+//! champ de texte, annule le dernier geste de tri.
 
 mod ecran;
 mod etat;

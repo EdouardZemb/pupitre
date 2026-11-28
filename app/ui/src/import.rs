@@ -118,9 +118,10 @@ impl Conduite {
 
     /// Vrai si la conduite, arrêtée sans clôture, par « Arrêter » ou sur un refus, après au moins
     /// une unité acceptée, demande de relire la boîte et l'état du fonds, une fois : chaque
-    /// fichier versé a fait naître son idée (un écart à l'accord Q1, que le registre porte). Non
-    /// en route, non sans unité acceptée, et non après une clôture acceptée, que `relire_apres`
-    /// relit déjà : une conduite ne relit jamais deux fois.
+    /// fichier versé a fait naître son idée, que la boîte montre dès l'arrêt, sans attendre une
+    /// clôture qui ne vient pas. Non en route, où seule la clôture relit (`relire_apres`), non sans
+    /// unité acceptée, et non après une clôture acceptée, que `relire_apres` relit déjà : une
+    /// conduite ne relit jamais deux fois.
     pub(crate) fn relire_a_l_arret(&self) -> bool {
         self.arretee && self.rang > 0 && self.rang < self.unites.len()
     }
