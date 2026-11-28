@@ -725,9 +725,8 @@ pub fn premier_nom_vu(doc: &Automerge, empreinte: &str) -> Option<String> {
 /// Le premier nom vu de chaque contenu de `empreintes`, comme `premier_nom_vu`, en un seul passage
 /// sur `prises` pour les noms de leurs stems, quel que soit leur nombre : la fenêtre de la boîte
 /// d'un fonds juste importé, dont aucune idée n'a de texte, en nomme chaque ligne sans parcourir
-/// `prises` une fois par ligne (C1 de la revue de la PR (b)). Les noms sous les trois conteneurs
-/// se lisent par `noms_de`, chacun depuis son préfixe ; un contenu sans aucun nom n'a pas
-/// d'entrée.
+/// `prises` une fois par ligne. Les noms sous les trois conteneurs se lisent par `noms_de`,
+/// chacun depuis son préfixe ; un contenu sans aucun nom n'a pas d'entrée.
 pub fn premiers_noms_vus(
     doc: &Automerge,
     empreintes: &BTreeSet<String>,
@@ -917,14 +916,14 @@ fn chemins_des_noms(doc: &Automerge, conteneur: &str, empreinte: &str) -> BTreeS
 
 /// Ce que le fonds porte d'une prise en stems, de ses stems et de leurs MIDI, et les liens d'un
 /// stem à son MIDI déjà posés sous elle : chaque clé `<p>/stem/<s>/midi/<m>` de `prises`, en
-/// `DejaDeLaPrise::liens_midi` (revue de la tâche 6). Comme la doc d'`import::DejaDeLaPrise` :
-/// `stems[s].origines` et `midis[m].origines` sont les origines du contenu, à quelque rôle que ce
-/// soit ; elles se remplissent pour chaque stem et chaque MIDI du versement, même sous une prise
-/// neuve ; `captation` n'y sert que pour les MIDI (balayage Q14). L'entrée `<p>/stem/<s>`, à
-/// `true`, n'est pas un nom (balayage Q4). La prise est portée (`prise.captation`) dès qu'une clé
-/// de `prises` commence par `<manifeste>/` ; un stem, dès que son entrée est sous elle ; un MIDI,
-/// dès qu'une clé de `midi_verses` commence par `<m>/`. `prises` se parcourt une fois, depuis
-/// `<manifeste>/`.
+/// `DejaDeLaPrise::liens_midi`, pour qu'un import rejoué ne pose que le lien qui manque. Comme la
+/// doc d'`import::DejaDeLaPrise` : `stems[s].origines` et `midis[m].origines` sont les origines du
+/// contenu, à quelque rôle que ce soit ; elles se remplissent pour chaque stem et chaque MIDI du
+/// versement, même sous une prise neuve ; `captation` n'y sert que pour les MIDI (balayage Q14).
+/// L'entrée `<p>/stem/<s>`, à `true`, n'est pas un nom (balayage Q4). La prise est portée
+/// (`prise.captation`) dès qu'une clé de `prises` commence par `<manifeste>/` ; un stem, dès que
+/// son entrée est sous elle ; un MIDI, dès qu'une clé de `midi_verses` commence par `<m>/`.
+/// `prises` se parcourt une fois, depuis `<manifeste>/`.
 pub fn deja_de_la_prise(
     doc: &Automerge,
     manifeste: &str,

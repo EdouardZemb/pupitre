@@ -280,7 +280,7 @@ fn refus_du_parcours(erreur: stockage::Erreur) -> Refus {
 /// pas (R19), et l'inspection. Réussie, et seulement alors, la source se garde dans
 /// `DossierChoisi`, au fil même, qui ordonne ainsi la garde et l'inspection : une inspection
 /// refusée laisse le dossier choisi d'avant avec l'inspection et l'import que les services
-/// gardent (C5 de la revue de la PR (b)).
+/// gardent : le dossier choisi est toujours celui de la dernière inspection réussie.
 #[tauri::command]
 pub async fn inspecter_un_dossier<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,

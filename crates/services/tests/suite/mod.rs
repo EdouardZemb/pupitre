@@ -5766,13 +5766,14 @@ pub fn les_noms_d_un_contenu_et_son_premier_nom_vu<P: Paire>(paire: &mut P) {
     );
 }
 
-/// La fenêtre de la boîte d'un fonds juste importé (C1 de la revue de la PR (b)) : chaque ligne
-/// sans texte reçoit le nom que rend la lecture ligne par ligne, `lecture::premier_nom_vu` de sa
-/// première captation. Un import verse un WAV seul sous `Démos/b.wav` puis `Démos/a.wav`, un MIDI
-/// seul sous `Démos/c.mid`, un WAV sans nom en UTF-8, puis le jeu `Jeu A` de deux stems, dont ce
-/// WAV, sous `Jeu A/voix.wav` ; une note a son texte. Les lignes : le WAV seul, `Démos/a.wav`, le
-/// plus petit chemin ; le MIDI, `Démos/c.mid` ; le WAV sans nom, `Jeu A/voix.wav`, le nom de son
-/// stem ; la prise en stems, `Jeu A`, le nom de son dossier ; la note, aucun.
+/// La fenêtre de la boîte d'un fonds juste importé, dont les noms se lisent en un seul passage
+/// (`lecture::premiers_noms_vus`) : chaque ligne sans texte reçoit le nom que rend la lecture ligne
+/// par ligne, `lecture::premier_nom_vu` de sa première captation. Un import verse un WAV seul sous
+/// `Démos/b.wav` puis `Démos/a.wav`, un MIDI seul sous `Démos/c.mid`, un WAV sans nom en UTF-8,
+/// puis le jeu `Jeu A` de deux stems, dont ce WAV, sous `Jeu A/voix.wav` ; une note a son texte.
+/// Les lignes : le WAV seul, `Démos/a.wav`, le plus petit chemin ; le MIDI, `Démos/c.mid` ; le WAV
+/// sans nom, `Jeu A/voix.wav`, le nom de son stem ; la prise en stems, `Jeu A`, le nom de son
+/// dossier ; la note, aucun.
 pub fn la_fenetre_nomme_chaque_ligne_sans_texte_comme_ligne_par_ligne<P: Paire>(paire: &mut P) {
     let mut services = paire.neufs();
     let ouvert = ouvert_a(IMPORT, HEURE);
@@ -6788,8 +6789,9 @@ const STEMS_DU_JEU: [(&str, commandes::TypeDeStem); 10] = [
 /// (`TypeVu::Propose`), aucune clé `type`, chaque MIDI vu de sa division. Hors du jeu,
 /// `Ambiance.wav`, stéréo, 16 bits, à 44 100 Hz, 44 100 trames, se verse seul : sa prise est vue de
 /// son codage, de ses canaux, de sa fréquence, de ses bits et de sa durée, aucun n'en valant un
-/// autre (C9 de la revue de la PR (b)). 22 captations, les dix, les neuf, le manifeste, le WAV
-/// seul et le rapport ; le rapport compte 20 versés ; un second import ne verse que son rapport.
+/// autre, pour qu'un fait lu sous la clé d'un autre se voie. 22 captations, les dix, les neuf, le
+/// manifeste, le WAV seul et le rapport ; le rapport compte 20 versés ; un second import ne verse
+/// que son rapport.
 pub fn cap03_7_un_jeu_de_dix_wav_et_neuf_midi_donne_une_prise_en_stems<P: Paire>(paire: &mut P) {
     let mut services = paire.neufs();
     let mut alea = AleaDeTest {
@@ -7040,9 +7042,10 @@ pub fn un_fichier_qui_ne_se_lit_pas_arrete_l_inspection<P: Paire>(paire: &mut P)
     );
 }
 
-/// Question 38 ; C6 de la revue de la PR (b) : `Démos/a.wav`, inspecté, puis l'import ouvert ; sa
-/// lecture refusée après l'inspection, son versement rend `Raison::Disque`, et son message nomme le
-/// fichier, comme à l'inspection ; la lecture rendue, le même versement le verse.
+/// Question 38 ; un fichier refusé se nomme au versement comme à l'inspection : `Démos/a.wav`,
+/// inspecté, puis l'import ouvert ; sa lecture refusée après l'inspection, son versement rend
+/// `Raison::Disque`, et son message nomme le fichier, comme à l'inspection ; la lecture rendue, le
+/// même versement le verse.
 pub fn un_fichier_refuse_au_versement_se_nomme<P: Paire>(paire: &mut P) {
     let mut services = paire.neufs();
     let mut alea = AleaDeTest {
@@ -8229,11 +8232,12 @@ pub fn declarer_par_prefixe_prend_la_prise_en_stems_de_son_dossier<P: Paire>(pai
     assert_eq!(origine_vue_de(&services, &prise), OrigineDeclaree::Main);
 }
 
-/// C8 de la revue de la PR (b) : `Démos/a.wav` et `Archives/vieux.zip`, une archive ignorée ;
-/// l'inspection montre le dossier `Archives`, dont aucun fichier ne se verse. Après l'import, la
-/// déclaration par le préfixe `Archives` est refusée, de `Raison::Impossible`, « Ce dossier n'a
-/// aucune captation versée par cet import. » ; celle d'une captation que le fonds ne porte pas
-/// garde son refus, « Cette captation n'est pas dans le fonds. » ; ni l'une ni l'autre n'écrit.
+/// Une déclaration qui ne prend aucune captation se refuse : `Démos/a.wav` et `Archives/vieux.zip`,
+/// une archive ignorée ; l'inspection montre le dossier `Archives`, dont aucun fichier ne se verse.
+/// Après l'import, la déclaration par le préfixe `Archives` est refusée, de `Raison::Impossible`,
+/// « Ce dossier n'a aucune captation versée par cet import. » ; celle d'une captation que le fonds
+/// ne porte pas garde son refus, « Cette captation n'est pas dans le fonds. » ; ni l'une ni l'autre
+/// n'écrit.
 pub fn declarer_par_le_prefixe_d_un_dossier_sans_captation_est_refuse<P: Paire>(paire: &mut P) {
     let mut services = paire.neufs();
     let mut alea = AleaDeTest {

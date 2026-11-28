@@ -941,8 +941,8 @@ impl<D: Documents, C: Captations> Services<D, C> {
     /// `fichier-sans-nom` au rapport, qui ne nomme que le rang d'un fichier (R23) ; son origine,
     /// celle que les déclarations donnent à ses stems. Ce que le fonds porte déjà de la prise se
     /// lit par `lecture::deja_de_la_prise`, les liens `prises/<p>/stem/<s>/midi/<m>` déjà posés
-    /// compris : une prise connue, réimportée avec un MIDI nouveau d'un stem, reçoit son lien et
-    /// ses faits (revue de la tâche 6). L'ULID de l'idée, tiré pour une prise neuve seulement.
+    /// compris : une prise connue, réimportée avec un MIDI nouveau d'un stem, reçoit son lien et,
+    /// s'il n'en a pas, ses faits. L'ULID de l'idée, tiré pour une prise neuve seulement.
     pub fn verser_une_prise_en_stems<S: Source>(
         &mut self,
         source: &S,
@@ -1205,7 +1205,7 @@ impl<D: Documents, C: Captations> Services<D, C> {
     /// `Impossible::CaptationAbsente` ; un préfixe d'un autre import que le dernier clos, ou sans
     /// lui, « Ce dossier n'est plus inspecté. » ; un préfixe qui ne prend aucune captation de la
     /// table, un dossier de fichiers tous ignorés compris, « Ce dossier n'a aucune captation versée
-    /// par cet import. » (C8 de la revue de la PR (b)).
+    /// par cet import. » : une déclaration qui ne prend rien se refuse, jamais faite à vide.
     fn cibles_de(&self, portee: &Portee) -> Result<(BTreeMap<String, String>, String), Refus> {
         match portee {
             Portee::Captation(captation) => {
@@ -1953,9 +1953,8 @@ const ORIGINE_GARDEE: &str = "L'origine reste générée : une origine déclaré
 const PLUS_INSPECTE: &str = "Ce dossier n'est plus inspecté.";
 
 /// Le refus d'une déclaration par un préfixe qui ne prend aucune captation de la table du dernier
-/// import clos : un dossier de fichiers tous ignorés, ou un préfixe qui n'est pas un segment entier
-/// (C8 de la revue de la PR (b)). Une captation unique absente garde
-/// `Impossible::CaptationAbsente`.
+/// import clos : un dossier de fichiers tous ignorés, ou un préfixe qui n'est pas un segment
+/// entier. Une captation unique absente garde `Impossible::CaptationAbsente`.
 const DOSSIER_SANS_CAPTATION: &str = "Ce dossier n'a aucune captation versée par cet import.";
 
 /// L'avertissement de l'état du fonds quand le fonds porte un import ouvert que les services ne
