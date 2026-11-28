@@ -856,8 +856,9 @@ mod tests {
     #[test]
     fn l_import_ne_relit_la_boite_qu_a_la_fin() {
         // Le point de revue 6 : un import pendant une requête en cours ne relit la boîte qu'une
-        // fois, à la réponse acceptée de la clôture ; la requête en cours, l'écran la garde. Le
-        // test garde la décision, pure : la relecture elle-même demande l'établi.
+        // fois, à la réponse acceptée de la clôture, ou à l'arrêt d'une conduite qui a versé sans
+        // clore ; la requête en cours, l'écran la garde. Le test garde la décision, pure : la
+        // relecture elle-même demande l'établi.
         let avertissement = Ok(Some("Un avertissement inventé.".to_string()));
         for rang in 1..=3 {
             assert!(!relire_apres(&Unite::Fichier(rang), &Ok(None)));
@@ -879,5 +880,45 @@ mod tests {
             .filter(|unite| relire_apres(unite, &Ok(None)))
             .collect();
         assert_eq!(relectures, vec![Unite::Clore]);
+        // Close, elle ne relit pas une seconde fois à l'arrêt.
+        assert!(!conduite.relire_a_l_arret());
+
+        // Arrêtée sans clôture, après au moins une unité acceptée, la conduite relit une fois, à
+        // l'arrêt : chaque fichier versé a fait naître son idée.
+        let rangs = [1, 2, 3, 4, 5];
+        let mut arretee = Conduite::de(&ouvert(&rangs, vec![]));
+        let mut relectures = 0;
+        for rang in 1..=3 {
+            let unite = Unite::Fichier(rang);
+            assert_eq!(arretee.suivante(), Some(unite.clone()));
+            arretee.noter(&unite, true);
+            relectures += usize::from(relire_apres(&unite, &Ok(None)));
+            // En route, rien ne se relit.
+            assert!(!arretee.relire_a_l_arret());
+        }
+        arretee.arreter();
+        relectures += usize::from(arretee.relire_a_l_arret());
+        assert_eq!(relectures, 1);
+        // « Arrêter » avant toute unité acceptée : rien à relire.
+        let mut sans_unite = Conduite::de(&ouvert(&rangs, vec![]));
+        sans_unite.arreter();
+        assert!(!sans_unite.relire_a_l_arret());
+        // Un fichier accepté, puis un fichier refusé : la conduite relit à l'arrêt.
+        let mut refusee = Conduite::de(&ouvert(&rangs, vec![]));
+        refusee.noter(&Unite::Fichier(1), true);
+        refusee.noter(&Unite::Fichier(2), false);
+        assert!(refusee.relire_a_l_arret());
+        // Un refus dès la première unité : rien à relire.
+        let mut refusee_d_emblee = Conduite::de(&ouvert(&rangs, vec![]));
+        refusee_d_emblee.noter(&Unite::Fichier(1), false);
+        assert!(!refusee_d_emblee.relire_a_l_arret());
+        // « Arrêter » pendant la clôture, acceptée ensuite : `relire_apres` relit, l'arrêt non.
+        let mut close = Conduite::de(&ouvert(&[1], vec![]));
+        close.noter(&Unite::Fichier(1), true);
+        assert_eq!(close.suivante(), Some(Unite::Clore));
+        close.arreter();
+        close.noter(&Unite::Clore, true);
+        assert!(relire_apres(&Unite::Clore, &Ok(None)));
+        assert!(!close.relire_a_l_arret());
     }
 }
