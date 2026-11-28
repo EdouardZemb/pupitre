@@ -90,7 +90,8 @@ fn champ_de_date(libelle: &'static str, valeur: RwSignal<String>) -> impl IntoVi
 /// critère, la ramène au début. La liste suit son défilement et la taille de la fenêtre de
 /// l'application, jamais une minuterie (I18) : chaque ligne a la hauteur fixe `--ligne`, que
 /// l'étalon de la boîte mesure (`Etalon::Boite`) ; la piste a la hauteur de toutes les lignes, et
-/// seules celles de la fenêtre lue s'y posent, à leur rang. Chaque contrôle est un bouton, une case
+/// seules celles de la fenêtre lue s'y posent, à leur rang ; au-dessus, les titres des colonnes,
+/// cachés aux lecteurs d'écran, passent à la ligne à 200 %. Chaque contrôle est un bouton, une case
 /// ou un champ, nommé ; le focus suit les volets (`Cible`), entre dans une liste sur une ligne
 /// entièrement vue (`entrer_dans_la_liste`), et revient à la ligne qui l'a perdu quand la fenêtre
 /// se pose (`rendre_le_focus_perdu`).
@@ -614,9 +615,9 @@ pub fn BoiteDIdees(etat: Etat, boite: EtatDeLaBoite) -> impl IntoView {
 }
 
 /// Une ligne de la boîte, de rang `index` dans la fenêtre lue : un bouton qui ouvre le volet de
-/// l'idée et montre ses cases (la date, le texte coupé sur une ligne, les étiquettes, la durée,
-/// l'état, la provenance), puis la case à cocher pour relier. Choisie, son bouton le dit
-/// (`aria-current`), en gras.
+/// l'idée et montre ses cases (la date, le texte, ou sans texte « Fichier : <nom> », coupé sur une
+/// ligne, les étiquettes, la durée, l'état, la provenance), puis la case à cocher pour relier,
+/// nommée de même (`texte_de_la_ligne`). Choisie, son bouton le dit (`aria-current`), en gras.
 fn ligne_de_la_boite(
     ecran: Ecran,
     index: ReadSignal<usize>,

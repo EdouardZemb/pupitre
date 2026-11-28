@@ -493,7 +493,8 @@ textarea {
 }
 
 /* Les titres des colonnes, hors de la liste : la gouttière de sa barre de défilement, réservée
-   ici comme là, les garde alignés sur ses lignes. */
+   ici comme là, les garde alignés sur ses lignes. La rangée des titres n'a pas de hauteur fixe :
+   elle grandit avec eux. */
 .colonnes {
   flex: none;
   display: flex;
@@ -502,6 +503,22 @@ textarea {
   font-weight: bold;
   border-bottom: 1px solid #000;
   padding: 0.25rem 0;
+}
+
+/* À 200 %, chaque titre passe à la ligne, coupé au besoin au milieu d'un mot, d'un trait d'union là
+   où la langue le permet : aucun ne se coupe d'une ellipse, et chacun se lit en entier. Les cases
+   d'une ligne, elles, gardent leur coupe (`.cellule`), sur une ligne de hauteur fixe. */
+.colonnes .cellules > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.colonnes .cocher {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-align: center;
 }
 
 /* La liste défile ; la piste a la hauteur de toutes ses lignes, et seules celles de la fenêtre

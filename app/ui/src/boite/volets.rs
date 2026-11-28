@@ -27,14 +27,15 @@ use super::focus::{
     Commande, ControleDUneLigne, GesteDUneLigne, Liste, ce_que_le_volet_offre,
     focus_apres_le_geste, focus_de_la_ligne,
 };
-use super::gestes::envoi_au_clavier;
+use super::gestes::{a_regrouper_dans, envoi_au_clavier};
 use super::textes::{
-    CASE_VIDE, cle_de_la_ligne, date_locale, entete_du_journal, etat_de_l_idee,
-    etiquettes_de_la_ligne, ligne_du_journal, texte_de_la_ligne, texte_ou_tiret,
+    ANNULER_LE_DERNIER_REGROUPEMENT, CASE_VIDE, cle_de_la_ligne, date_locale, entete_du_journal,
+    etat_de_l_idee, etiquettes_de_la_ligne, libelle_du_regroupement, ligne_du_journal,
+    texte_de_la_ligne, texte_ou_tiret,
 };
 
-/// Une idée retirée, de rang `index` dans la fenêtre lue : sa date, son texte coupé sur une ligne,
-/// ses étiquettes, et « Rétablir ».
+/// Une idée retirée, de rang `index` dans la fenêtre lue : sa date, son texte ou le nom de son
+/// fichier (`texte_de_la_ligne`), coupé sur une ligne, ses étiquettes, et « Rétablir ».
 fn ligne_retiree(ecran: Ecran, index: ReadSignal<usize>, ligne: LigneDeLaBoite) -> impl IntoView {
     let boite = ecran.boite;
     let date = date_locale(ligne.le);
@@ -435,14 +436,54 @@ fn origine_de_la_captation(ecran: Ecran, captation: Captation, id_du_nom: String
     }
 }
 
+/// La case « À regrouper » de la captation `captation`, décrite par `id_du_nom` : cochée, la
+/// captation entre dans les choix du regroupement (`EtatDeLaBoite::a_regrouper`), avec la
+/// naissance de l'idée du volet, qu'elle quitterait ; décochée, elle en sort. La case suit les
+/// choix sans se redessiner : le focus y reste.
+fn case_a_regrouper(ecran: Ecran, captation: Captation, id_du_nom: String) -> impl IntoView {
+    let boite = ecran.boite;
+    let cochee = {
+        let captation = captation.clone();
+        move || {
+            boite
+                .a_regrouper
+                .with(|choisies| choisies.iter().any(|(c, _)| *c == captation))
+        }
+    };
+    let cocher = move |ev: leptos::ev::Event| {
+        let coche = event_target_checked(&ev);
+        let le = boite
+            .idee
+            .with_untracked(|idee| idee.as_ref().map(|idee| idee.vue.le));
+        boite.a_regrouper.update(|choisies| {
+            choisies.retain(|(c, _)| *c != captation);
+            if coche && let Some(le) = le {
+                choisies.push((captation.clone(), le));
+            }
+        });
+    };
+    view! {
+        <label class="choix">
+            <input
+                type="checkbox"
+                aria-describedby=id_du_nom
+                prop:checked=cochee
+                on:change=cocher
+            />
+            "À regrouper"
+        </label>
+    }
+}
+
 /// Une captation de l'idée, sa ligne dans le volet (R25), relue de l'idée du volet par sa clé
 /// (`captation_relue`) : son titre (`titre_de_la_captation`), ses lignes en mots
 /// (`captation_montree`) ; une prise, son écoute, ou le constat, `canPlayType` demandé seulement
 /// d'un format qui a un type (`type_a_demander`) ; un texte versé, « Lire le texte » ; une prise
 /// en stems, chacun de ses stems, par sa clé (`cle_d_un_stem`) ; d'une idée qui n'est pas retirée
-/// (`trier`), « Déclarer l'origine… ». Ni identifiant ni empreinte à l'écran. Seules ses lignes,
-/// que change son origine, et ses stems suivent l'idée relue : son écoute, qui ne tient qu'à son
-/// empreinte et à son format, et son texte lu restent montés, et le focus qu'ils portent y reste.
+/// (`trier`), « Déclarer l'origine… » et la case « À regrouper » (`case_a_regrouper`). Ni
+/// identifiant ni empreinte à l'écran. Seules ses lignes, que change son origine, et ses stems
+/// suivent l'idée relue : son écoute, qui ne tient qu'à son empreinte et à son format, son texte
+/// lu et sa case restent montés, et le focus qu'ils portent y reste.
 fn captation_du_volet(ecran: Ecran, trier: Signal<bool>, vue: CaptationVue) -> impl IntoView {
     let cle = cle_d_une_captation(&vue);
     let id_du_nom = format!("nom-{cle}");
@@ -493,6 +534,14 @@ fn captation_du_volet(ecran: Ecran, trier: Signal<bool>, vue: CaptationVue) -> i
                 .then(|| origine_de_la_captation(ecran, captation.clone(), id.clone()))
         }
     };
+    let regrouper = {
+        let (captation, id) = (vue.captation.clone(), id_du_nom.clone());
+        move || {
+            trier
+                .get()
+                .then(|| case_a_regrouper(ecran, captation.clone(), id.clone()))
+        }
+    };
     let lignes = move || lignes_montrees(lignes.get(), Some(id_du_nom.clone()));
     view! {
         <li class="captation">
@@ -502,6 +551,7 @@ fn captation_du_volet(ecran: Ecran, trier: Signal<bool>, vue: CaptationVue) -> i
             {lire}
             {stems}
             {declarer}
+            {regrouper}
         </li>
     }
 }
@@ -509,9 +559,12 @@ fn captation_du_volet(ecran: Ecran, trier: Signal<bool>, vue: CaptationVue) -> i
 /// Le volet de l'idée choisie : son titre, qui prend le focus à l'ouverture, « Fermer », le texte
 /// entier, ce que l'idée est, en mots, « Texte complété » et « Compléter », ses étiquettes, chacune
 /// avec « Ôter », « Étiquette » et « Poser l'étiquette », ses liens, chacun avec « Délier », ses
-/// captations, une ligne chacune (`captation_du_volet`), et « Retirer », ou « Rétablir » pour une
-/// idée retirée. Les champs et leurs boutons restent montés quand l'idée se relit, une captation et
-/// ses stems aussi, par leur clé (`cle_d_une_captation`) : le focus qu'ils portent y reste.
+/// captations, une ligne chacune (`captation_du_volet`) ; s'il y a des captations choisies
+/// qu'elle ne porte pas encore, « Regrouper ici (N) » (`regrouper_ici`), et dessous,
+/// `ANNULER_LE_DERNIER_REGROUPEMENT`, qui le décrit (R21 ; V10) ; et « Retirer », ou « Rétablir »
+/// pour une idée retirée. Les champs et leurs boutons restent montés quand l'idée se relit, une
+/// captation et ses stems aussi, par leur clé (`cle_d_une_captation`) : le focus qu'ils portent y
+/// reste.
 #[component]
 pub(super) fn VoletDeLIdee(ecran: Ecran) -> impl IntoView {
     let boite = ecran.boite;
@@ -560,6 +613,17 @@ pub(super) fn VoletDeLIdee(ecran: Ecran) -> impl IntoView {
                 .unwrap_or_default()
         })
     };
+    // Les captations choisies que l'idée du volet ne porte pas encore : « Regrouper ici (N) » les
+    // compte, et ne s'offre que s'il y en a, d'une idée qui n'est pas retirée.
+    let a_regrouper_ici = move || {
+        boite.a_regrouper.with(|choisies| {
+            boite.idee.with(|idee| {
+                idee.as_ref()
+                    .map_or(0, |i| a_regrouper_dans(choisies, &i.vue.captations).count())
+            })
+        })
+    };
+    let regrouper_offert = move || trier() && a_regrouper_ici() > 0;
     let poser_au_clavier = move |ev: leptos::ev::KeyboardEvent| {
         if envoi_au_clavier(&ev.key(), ev.repeat(), ev.is_composing()) {
             ev.prevent_default();
@@ -681,6 +745,18 @@ pub(super) fn VoletDeLIdee(ecran: Ecran) -> impl IntoView {
                     }
                 />
             </ul>
+            <Show when=regrouper_offert>
+                <div>
+                    <button
+                        type="button"
+                        aria-describedby="annuler-le-dernier-regroupement"
+                        on:click=move |_| ecran.regrouper_ici()
+                    >
+                        {move || libelle_du_regroupement(a_regrouper_ici())}
+                    </button>
+                </div>
+                <p id="annuler-le-dernier-regroupement">{ANNULER_LE_DERNIER_REGROUPEMENT}</p>
+            </Show>
             <div>
                 <button type="button" on:click=move |_| ecran.retirer_ou_retablir()>
                     {move || offerts().dernier}

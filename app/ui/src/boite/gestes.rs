@@ -1,7 +1,7 @@
-//! Les gestes au clavier, les commandes qu'envoient noter, relier et délier, et l'argument
-//! d'une commande.
+//! Les gestes au clavier, les commandes qu'envoient noter, relier, délier et regrouper, et
+//! l'argument d'une commande.
 
-use commandes::{Noter, Relier};
+use commandes::{Captation, Noter, Regrouper, Relier};
 use leptos::web_sys::{HtmlInputElement, HtmlTextAreaElement};
 use serde::Serialize;
 use wasm_bindgen::JsCast;
@@ -74,6 +74,40 @@ pub(super) fn deliaison(
     commande
 }
 
+/// Les captations choisies `choisies` que la cible ne porte pas encore, parmi
+/// `captations_de_la_cible`, dans l'ordre du choix : chacune se regroupe dans la cible, et
+/// « Regrouper ici (N) » les compte ; une captation que la cible porte déjà, non.
+pub(super) fn a_regrouper_dans<'a>(
+    choisies: &'a [(Captation, i64)],
+    captations_de_la_cible: &'a [Captation],
+) -> impl Iterator<Item = &'a (Captation, i64)> {
+    choisies
+        .iter()
+        .filter(move |(captation, _)| !captations_de_la_cible.contains(captation))
+}
+
+/// Les commandes d'un regroupement (question 3) : une par captation choisie, dans l'ordre du choix,
+/// vers `cible`, née à `le_de_la_cible` ; une captation que la cible porte déjà n'en donne aucune
+/// (`a_regrouper_dans`) ; chaque décalage lu par `decalage_a` à l'instant qu'il date : la cible à
+/// sa naissance, la source à celle de l'idée que la captation quitte, notée quand elle a été
+/// choisie, jamais au décalage du geste.
+pub(super) fn commandes_de_regroupement(
+    choisies: &[(Captation, i64)],
+    cible: &str,
+    le_de_la_cible: i64,
+    captations_de_la_cible: &[Captation],
+    decalage_a: impl Fn(i64) -> i32,
+) -> Vec<Regrouper> {
+    a_regrouper_dans(choisies, captations_de_la_cible)
+        .map(|(captation, le_de_la_source)| Regrouper {
+            captation: captation.clone(),
+            cible: cible.to_string(),
+            decalage_minutes: decalage_a(le_de_la_cible),
+            decalage_source_minutes: decalage_a(*le_de_la_source),
+        })
+        .collect()
+}
+
 /// Une frappe d'`Entrée` envoie le champ, la première seulement : tenue, la touche se répète sans
 /// rien renvoyer, comme `Ctrl+Z` (R13) ; pendant une composition, elle la valide et n'envoie rien.
 pub(super) fn envoi_au_clavier(touche: &str, tenue: bool, en_composition: bool) -> bool {
@@ -115,7 +149,7 @@ pub(super) fn argument<T: Serialize>(commande: &T) -> Option<serde_json::Value> 
 mod tests {
     use super::*;
     use crate::boite::tests::decalage_de_paris;
-    use commandes::{Captation, Regrouper, Sorte};
+    use commandes::Sorte;
 
     /// Une prise inventée, d'empreinte `empreinte`.
     fn prise(empreinte: &str) -> Captation {

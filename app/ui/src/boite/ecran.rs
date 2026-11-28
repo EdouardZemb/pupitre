@@ -1,6 +1,7 @@
 //! L'écran de la boîte d'idées : ce que partagent ses vues, ses lectures et ses gestes, la
 //! conduite de l'import, unité par unité, et, dans le volet de l'idée, les gestes et la lecture
-//! d'une captation : son origine, le type d'un stem, un texte versé, l'échec d'une écoute.
+//! d'une captation : son origine, le type d'un stem, un texte versé, l'échec d'une écoute ; et le
+//! regroupement des captations choisies, un `Regrouper` à la fois.
 
 use commandes::{
     ANNULER, BOITE, CHOISIR_LE_TYPE_D_UN_STEM, CLORE_L_IMPORT, COMPLETER, Captation, ChoisirLeType,
@@ -8,11 +9,11 @@ use commandes::{
     DeclarerUneOrigine, ENREGISTRER_UNE_REQUETE, ETAT_DU_FONDS, Enregistrer, EtatDuFonds,
     Etiqueter, Faite, Fenetre, FichierVerse, INSPECTER_UN_DOSSIER, ImportClos, ImportOuvert,
     Inspection, JOURNAL, LIRE_UN_TEXTE_VERSE, NOTER, Notee, Noter, OTER_UNE_ETIQUETTE,
-    OUVRIR_L_IMPORT, OuvrirLImport, POSER_UNE_ETIQUETTE, Portee, RELIER, RENOMMER_UNE_REQUETE,
-    REQUETES_ENREGISTREES, RETABLIR, RETIREES, RETIRER, Raison, Refus, Renommer, Requete,
-    RequeteEnregistree, SUPPRIMER_UNE_REQUETE, Supprimer, TexteLu, VERSER_UN_FICHIER,
-    VERSER_UNE_PRISE_EN_STEMS, VUE_D_UNE_IDEE, VerserUnFichier, VerserUnePriseEnStems, Viser,
-    VueDUneIdee, VueDeLaBoite, VueDesRetirees, VueDuJournal,
+    OUVRIR_L_IMPORT, OuvrirLImport, POSER_UNE_ETIQUETTE, Portee, REGROUPER, RELIER,
+    RENOMMER_UNE_REQUETE, REQUETES_ENREGISTREES, RETABLIR, RETIREES, RETIRER, Raison, Refus,
+    Renommer, Requete, RequeteEnregistree, SUPPRIMER_UNE_REQUETE, Supprimer, TexteLu,
+    VERSER_UN_FICHIER, VERSER_UNE_PRISE_EN_STEMS, VUE_D_UNE_IDEE, VerserUnFichier,
+    VerserUnePriseEnStems, Viser, VueDUneIdee, VueDeLaBoite, VueDesRetirees, VueDuJournal,
 };
 use leptos::html;
 use leptos::prelude::*;
@@ -38,7 +39,7 @@ use super::fenetre::{
 use super::focus::{
     Actif, Cible, Commande, Defilement, Gardee, Liste, actif, prendre, rendre_le_focus_perdu,
 };
-use super::gestes::{argument, deliaison, relier_les_cochees};
+use super::gestes::{argument, commandes_de_regroupement, deliaison, relier_les_cochees};
 use super::requetes::{
     GesteDeRequete, commande_de_la_boite, enregistrer_possible, requete_en_cours,
 };
@@ -736,6 +737,73 @@ impl Ecran {
             if fait {
                 focus.set(Some(Cible::TitreDeLIdee));
             }
+        });
+    }
+
+    /// « Regrouper ici (N) » : chaque captation choisie que l'idée du volet, lue, ne porte pas
+    /// encore vient dans cette idée, par un `Regrouper` chacune (`commandes_de_regroupement`),
+    /// chacun daté au décalage local des naissances qu'il nomme. Ils partent un à la fois, chaque
+    /// réponse attendue avant le suivant, sans minuterie (I18). La première issue va au bandeau
+    /// comme celle d'un geste ; l'avertissement d'une suivante s'y ajoute, sans vider ceux
+    /// d'avant ; un refus y va, et arrête le regroupement. Chaque captation regroupée quitte les
+    /// choix : après un succès, il n'en reste aucune, et « Regrouper ici » se cache ; si le focus
+    /// était sur lui, il va au titre du volet. Puis la boîte se relit, une fois, à la fin
+    /// (`relire`). Le drapeau des gestes pris, une seconde activation s'ignore jusqu'à la fin de la
+    /// relecture.
+    pub(super) fn regrouper_ici(self) {
+        let Some(cible) = self.idee_du_volet() else {
+            return;
+        };
+        let Some((le_de_la_cible, captations_de_la_cible)) =
+            self.boite.idee.with_untracked(|lue| {
+                lue.as_ref()
+                    .filter(|lue| lue.vue.idee == cible)
+                    .map(|lue| (lue.vue.le, lue.vue.captations.clone()))
+            })
+        else {
+            return;
+        };
+        let commandes = self.boite.a_regrouper.with_untracked(|choisies| {
+            commandes_de_regroupement(
+                choisies,
+                &cible,
+                le_de_la_cible,
+                &captations_de_la_cible,
+                natif::decalage_a,
+            )
+        });
+        if commandes.is_empty() || !prendre(self.boite.geste_en_vol) {
+            return;
+        }
+        let (etat, boite, focus) = (self.etat, self.boite, self.focus);
+        leptos::task::spawn_local(async move {
+            let mut premiere = true;
+            for commande in commandes {
+                let issue = natif::invoquer::<Faite>(REGROUPER, argument(&commande))
+                    .await
+                    .map(|faite| faite.avertissement);
+                let fait = issue.is_ok();
+                match issue {
+                    Ok(Some(avertissement)) if !premiere => {
+                        etat.ajouter_un_avertissement(avertissement);
+                    }
+                    Ok(None) if !premiere => {}
+                    issue => etat.apres_un_geste(&issue),
+                }
+                premiere = false;
+                if !fait {
+                    break;
+                }
+                boite
+                    .a_regrouper
+                    .update(|choisies| choisies.retain(|(c, _)| *c != commande.captation));
+            }
+            leptos::task::tick().await;
+            if actif() == Actif::Absent {
+                focus.set(Some(Cible::TitreDeLIdee));
+            }
+            relire(etat, boite, focus).await;
+            boite.geste_en_vol.set_value(false);
         });
     }
 

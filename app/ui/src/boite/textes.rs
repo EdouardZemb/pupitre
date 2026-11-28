@@ -33,12 +33,24 @@ pub(crate) const CONTENUS: [(Option<Contenu>, &str); 6] = [
     (Some(Contenu::TexteVerse), "texte versé"),
 ];
 
-/// « Annuler : <message> », ou « Rien à annuler » (question 30).
+/// « Annuler : <message> », ou « Rien à annuler » (question 30). Après un regroupement, le message
+/// est celui de son dernier `Regrouper` : le libellé nomme le seul geste qu'« Annuler » défait.
 pub(super) fn libelle_d_annulation(a_annuler: Option<&str>) -> String {
     match a_annuler {
         Some(message) => format!("Annuler : {message}"),
         None => "Rien à annuler".to_string(),
     }
+}
+
+/// Ce que le volet de l'idée dit sous « Regrouper ici (N) » (R21 ; V10) : un regroupement de N
+/// captations envoie N `Regrouper`, et « Annuler » ne défait que le dernier.
+pub(super) const ANNULER_LE_DERNIER_REGROUPEMENT: &str =
+    "Annuler ne défait que le dernier regroupement : celui de la dernière captation.";
+
+/// « Regrouper ici (N) », N le nombre des captations choisies que l'idée du volet ne porte pas
+/// encore (question 3).
+pub(super) fn libelle_du_regroupement(nombre: usize) -> String {
+    format!("Regrouper ici ({nombre})")
 }
 
 /// La page d'un fonds vide : ses deux constats, et si elle propose d'importer, par « Importer un
@@ -91,10 +103,16 @@ fn mot_de_la_provenance(provenance: &Provenance) -> &'static str {
     }
 }
 
-/// Les cases d'une ligne : le texte, ou `—` ; les étiquettes, `#a #b`, ou `—` ; « reliée » ou
-/// « non reliée » ; « captée » ou « importée » (question 25).
+/// Les cases d'une ligne : le texte ; sans texte, le nom de son fichier, le premier nom vu de sa
+/// première captation (`nom_de_fichier`), après « Fichier : » (question 4) ; sans l'un ni l'autre,
+/// `—` ; un texte ou un nom vide n'en est pas un. Puis les étiquettes, `#a #b`, ou `—` ; « reliée »
+/// ou « non reliée » ; « captée » ou « importée » (question 25).
 pub(super) fn texte_de_la_ligne(ligne: &LigneDeLaBoite) -> String {
-    texte_ou_tiret(ligne.texte.as_deref())
+    match (ligne.texte.as_deref(), ligne.nom_de_fichier.as_deref()) {
+        (Some(texte), _) if !texte.is_empty() => texte.to_string(),
+        (_, Some(nom)) if !nom.is_empty() => format!("Fichier : {nom}"),
+        _ => CASE_VIDE.to_string(),
+    }
 }
 
 pub(super) fn etiquettes_de_la_ligne(ligne: &LigneDeLaBoite) -> String {
@@ -144,9 +162,10 @@ pub(super) fn provenance_de_la_ligne(ligne: &LigneDeLaBoite) -> &'static str {
     mot_de_la_provenance(&ligne.provenance)
 }
 
-/// Le nom d'une ligne, que dit son bouton : sa date `date`, son texte, ses étiquettes et sa durée,
-/// chacune nommée, son état et sa provenance. Les titres des colonnes, cachés aux lecteurs d'écran,
-/// ne disent pas quel tiret est l'étiquette et lequel la durée ; le nom le dit.
+/// Le nom d'une ligne, que dit son bouton : sa date `date`, son texte ou le nom de son fichier
+/// (`texte_de_la_ligne`), ses étiquettes et sa durée, chacune nommée, son état et sa provenance.
+/// Les titres des colonnes, cachés aux lecteurs d'écran, ne disent pas quel tiret est l'étiquette
+/// et lequel la durée ; le nom le dit.
 pub(super) fn nom_de_la_ligne(date: &str, ligne: &LigneDeLaBoite) -> String {
     format!(
         "{date} · {} · étiquettes {} · durée {} · {} · {}",

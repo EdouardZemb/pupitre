@@ -1,10 +1,10 @@
 //! Ce que la boîte d'idées garde tant que l'établi est ouvert : les fenêtres lues et leurs
-//! demandes, le volet et son idée, et l'import : l'inspection, les déclarations à l'écran, la
-//! conduite, son avancée et le rapport.
+//! demandes, le volet et son idée, les captations choisies pour un regroupement, et l'import :
+//! l'inspection, les déclarations à l'écran, la conduite, son avancée et le rapport.
 
 use commandes::{
-    Fenetre, Inspection, LigneDeLaBoite, RapportDImport, Requete, RequeteEnregistree, VueDUneIdee,
-    VueDeLaBoite, VueDesRetirees, VueDuJournal,
+    Captation, Fenetre, Inspection, LigneDeLaBoite, RapportDImport, Requete, RequeteEnregistree,
+    VueDUneIdee, VueDeLaBoite, VueDesRetirees, VueDuJournal,
 };
 use leptos::prelude::*;
 
@@ -120,10 +120,10 @@ impl Demandes {
 }
 
 /// Ce que la boîte garde tant que l'établi est ouvert, qu'elle se montre ou non : l'ordre choisi,
-/// la fenêtre lue, les lignes cochées, le volet et son idée, les idées retirées lues, et les champs
-/// en cours. La requête en cours, elle, est à l'établi (`Etat::requete`). Rien n'en est gardé
-/// d'une ouverture à l'autre. L'établi le crée, hors de la boîte : une réponse arrivée la boîte
-/// cachée trouve où s'écrire.
+/// la fenêtre lue, les lignes cochées, les captations à regrouper, le volet et son idée, les idées
+/// retirées lues, et les champs en cours. La requête en cours, elle, est à l'établi
+/// (`Etat::requete`). Rien n'en est gardé d'une ouverture à l'autre. L'établi le crée, hors de la
+/// boîte : une réponse arrivée la boîte cachée trouve où s'écrire.
 #[derive(Clone, Copy)]
 pub(crate) struct EtatDeLaBoite {
     /// Le rang de l'ordre dans `ORDRES`.
@@ -133,6 +133,11 @@ pub(crate) struct EtatDeLaBoite {
     /// Les idées cochées pour relier, dans l'ordre où elles l'ont été, chacune avec sa naissance,
     /// qui date son jour dans le message du lien.
     pub(super) cochees: RwSignal<Vec<(String, i64)>>,
+    /// Les captations choisies par « À regrouper », dans l'ordre du choix : chaque captation
+    /// choisie, et la naissance de l'idée qu'elle quitte, qui la date dans le message du
+    /// regroupement (question 3). Elles restent choisies d'un volet à l'autre, jusqu'à leur
+    /// regroupement.
+    pub(super) a_regrouper: RwSignal<Vec<(Captation, i64)>>,
     pub(super) volet: RwSignal<Volet>,
     pub(super) idee: RwSignal<Option<IdeeOuverte>>,
     /// Le rang de la dernière lecture de l'idée du volet.
@@ -196,6 +201,7 @@ impl EtatDeLaBoite {
             lue: RwSignal::new(None),
             demandes: Demandes::nouvelles(),
             cochees: RwSignal::new(Vec::new()),
+            a_regrouper: RwSignal::new(Vec::new()),
             volet: RwSignal::new(Volet::Aucun),
             idee: RwSignal::new(None),
             lectures_de_l_idee: StoredValue::new(0),
