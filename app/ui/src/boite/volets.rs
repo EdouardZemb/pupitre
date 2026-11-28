@@ -1,10 +1,18 @@
-//! Les volets, à droite de la liste : l'idée choisie, les idées retirées, le journal du fonds et
-//! l'import d'un dossier.
+//! Les volets, à droite de la liste : l'idée choisie, ses captations et leur lecture simple, les
+//! idées retirées, le journal du fonds et l'import d'un dossier.
 
-use commandes::{DossierInspecte, LigneDeLaBoite};
+use commandes::{
+    Captation, CaptationVue, ChoixDuType, DossierInspecte, LigneDeLaBoite, StemVu, TypeVu,
+};
 use leptos::html;
 use leptos::prelude::*;
+use leptos::web_sys::HtmlAudioElement;
 
+use crate::ecoute::{
+    CaptationMontree, TYPES_DE_STEM, captation_montree, libelle_du_type, lignes_du_midi,
+    nom_de_l_ecoute, stem_montre, titre_de_la_captation, titre_du_stem, type_a_demander,
+    type_du_libelle, type_en_mots,
+};
 use crate::import::{
     ChoixDOrigine, IMPORT_ARRETE, IMPORT_OUVERT_AILLEURS, IMPORT_REPRIS, fichiers_par_nature,
     ligne_d_une_declaration_reprise, lignes_d_un_dossier, lignes_du_rapport, nom_du_dossier,
@@ -86,11 +94,368 @@ fn ligne_retiree(ecran: Ecran, index: ReadSignal<usize>, ligne: LigneDeLaBoite) 
     }
 }
 
+/// Ce que l'appareil dit du type `type_mime` : `canPlayType`, par
+/// `HtmlMediaElement::can_play_type`, sur un élément audio détaché, jamais monté ni lu :
+/// `"maybe"`, `"probably"` ou `""` ; sans élément audio, `""`.
+fn ce_que_dit_l_appareil(type_mime: &str) -> String {
+    HtmlAudioElement::new()
+        .map(|audio| audio.can_play_type(type_mime))
+        .unwrap_or_default()
+}
+
+/// La clé d'une captation dans le volet : sa vue entière, en JSON. Une captation inchangée garde
+/// sa ligne, son écoute et son texte lu d'une lecture de l'idée à l'autre ; une captation changée
+/// (son origine, le type d'un stem) se redessine, et le focus qu'elle portait va au titre du volet
+/// (`lire_l_idee`).
+fn cle_de_la_captation(vue: &CaptationVue) -> String {
+    serde_json::to_string(vue).unwrap_or_else(|_| vue.captation.empreinte.clone())
+}
+
+/// Les lignes d'une captation, d'un stem ou d'un MIDI montrés, une puce chacune ; la première,
+/// « Nom d'origine : … », porte `id`, qui décrit les boutons de la captation (`aria-describedby`).
+fn lignes_montrees(lignes: Vec<String>, id: Option<String>) -> impl IntoView {
+    let lignes = lignes
+        .into_iter()
+        .enumerate()
+        .map(|(rang, ligne)| {
+            let id = if rang == 0 { id.clone() } else { None };
+            view! { <li id=id>{ligne}</li> }
+        })
+        .collect_view();
+    view! { <ul class="puces">{lignes}</ul> }
+}
+
+/// L'écoute d'une prise ou d'un stem montré, `montree` : son élément audio et ses commandes, sans
+/// rien lire d'office (`preload="none"`), nommé `nom` (`nom_de_l_ecoute`), dont l'évènement
+/// `error` passe la captation montrée à `apres_une_erreur` (`apres_une_erreur_de_lecture`) ; ou
+/// le constat, « Lecture impossible sur cet appareil. ».
+fn ecoute(ecran: Ecran, montree: RwSignal<CaptationMontree>, nom: String) -> impl IntoView {
+    move || {
+        let (adresse, constat) = montree.with(|montree| (montree.ecoute.clone(), montree.constat));
+        match (adresse, constat) {
+            (Some(adresse), _) => view! {
+                <audio
+                    controls=true
+                    preload="none"
+                    src=adresse
+                    aria-label=nom.clone()
+                    on:error=move |_| ecran.apres_une_erreur_de_lecture(montree)
+                ></audio>
+            }
+            .into_any(),
+            (None, Some(constat)) => view! { <p class="constat">{constat}</p> }.into_any(),
+            (None, None) => ().into_any(),
+        }
+    }
+}
+
+/// « Lire le texte » du texte versé `captation`, décrit par `id_du_nom` : il le lit
+/// (`lire_le_texte`) et le montre tel quel, dans un `<pre>`, en nœud de texte, jamais en HTML ;
+/// ou le cache, s'il se montre déjà.
+fn texte_verse(ecran: Ecran, captation: Captation, id_du_nom: String) -> impl IntoView {
+    let texte = RwSignal::new(None::<String>);
+    let lire = move |_| {
+        if texte.with_untracked(Option::is_some) {
+            texte.set(None);
+        } else {
+            ecran.lire_le_texte(captation.clone(), texte);
+        }
+    };
+    view! {
+        <div>
+            <button
+                type="button"
+                aria-describedby=id_du_nom
+                aria-expanded=move || texte.with(Option::is_some).to_string()
+                on:click=lire
+            >
+                "Lire le texte"
+            </button>
+        </div>
+        {move || texte.get().map(|texte| view! { <pre class="texte-verse">{texte}</pre> })}
+    }
+}
+
+/// Les gestes du stem `stem` de la prise `prise`, décrits par `id_du_nom`, son type `courant` :
+/// « Garder », pour un type en attente ; « Choisir le type », la liste des douze libellés, le
+/// type courant choisi, et « Choisir ce type », qui envoie le type choisi : parcourir la liste au
+/// clavier n'envoie rien.
+fn gestes_du_stem(
+    ecran: Ecran,
+    prise: String,
+    stem: String,
+    id_du_nom: String,
+    en_attente: bool,
+    courant: &'static str,
+) -> impl IntoView {
+    let choisi = RwSignal::new(courant);
+    let garder = en_attente.then(|| {
+        let (prise, stem, id) = (prise.clone(), stem.clone(), id_du_nom.clone());
+        view! {
+            <div>
+                <button
+                    type="button"
+                    aria-describedby=id
+                    on:click=move |_| {
+                        ecran.choisir_le_type(prise.clone(), stem.clone(), ChoixDuType::Garder)
+                    }
+                >
+                    "Garder"
+                </button>
+            </div>
+        }
+    });
+    let options = TYPES_DE_STEM
+        .into_iter()
+        .map(|type_de_stem| {
+            let libelle = libelle_du_type(type_de_stem);
+            let selectionne = libelle == courant;
+            view! {
+                <option value=libelle selected=selectionne>
+                    {libelle}
+                </option>
+            }
+        })
+        .collect_view();
+    let choisir_dans_la_liste = move |ev: leptos::ev::Event| {
+        if let Some(type_de_stem) = type_du_libelle(&event_target_value(&ev)) {
+            choisi.set(libelle_du_type(type_de_stem));
+        }
+    };
+    let choisir = move |_| {
+        if let Some(type_de_stem) = type_du_libelle(choisi.get_untracked()) {
+            ecran.choisir_le_type(
+                prise.clone(),
+                stem.clone(),
+                ChoixDuType::Choisir(type_de_stem),
+            );
+        }
+    };
+    view! {
+        {garder}
+        <div class="choix-du-type">
+            <label class="champ">
+                "Choisir le type"
+                <select aria-describedby=id_du_nom.clone() on:change=choisir_dans_la_liste>
+                    {options}
+                </select>
+            </label>
+            <button type="button" aria-describedby=id_du_nom on:click=choisir>
+                "Choisir ce type"
+            </button>
+        </div>
+    }
+}
+
+/// Un stem de la prise `prise` : son titre, ses lignes (ses noms, son format, sa durée), son type
+/// en mots, jamais par son seul glyphe (`type_en_mots` : le texte, caché aux lecteurs d'écran,
+/// puis son nom accessible, caché à l'écran), en italique s'il est en attente ; ses gestes, d'une
+/// idée qui n'est pas retirée (`trier`) ; son écoute, seul ; son MIDI, ou `—`.
+fn stem_du_volet(ecran: Ecran, trier: Signal<bool>, prise: String, stem: StemVu) -> impl IntoView {
+    let id_du_nom = format!("nom-{prise}-{}", stem.empreinte);
+    let reponse = type_a_demander(&stem.faits).map(ce_que_dit_l_appareil);
+    let montree = RwSignal::new(stem_montre(&stem, reponse.as_deref()));
+    let lignes = montree.with_untracked(|montree| montree.lignes.clone());
+    let (texte, nom_accessible, italique) = type_en_mots(&stem.type_de_stem);
+    let classe = if italique {
+        "type-de-stem proposition"
+    } else {
+        "type-de-stem"
+    };
+    let (en_attente, courant) = match &stem.type_de_stem {
+        TypeVu::Propose(type_de_stem) => (true, libelle_du_type(type_de_stem.clone())),
+        TypeVu::Garde(type_de_stem) | TypeVu::Choisi(type_de_stem) => {
+            (false, libelle_du_type(type_de_stem.clone()))
+        }
+    };
+    let midi = match &stem.midi {
+        Some(midi) => view! {
+            <p>"MIDI du stem :"</p>
+            {lignes_montrees(lignes_du_midi(midi), None)}
+        }
+        .into_any(),
+        None => view! { <p>"MIDI du stem : —"</p> }.into_any(),
+    };
+    let gestes = {
+        let (empreinte, id) = (stem.empreinte.clone(), id_du_nom.clone());
+        move || {
+            trier.get().then(|| {
+                gestes_du_stem(
+                    ecran,
+                    prise.clone(),
+                    empreinte.clone(),
+                    id.clone(),
+                    en_attente,
+                    courant,
+                )
+            })
+        }
+    };
+    view! {
+        <h5>{titre_du_stem(&stem)}</h5>
+        {lignes_montrees(lignes, Some(id_du_nom))}
+        <p>
+            "Type : "
+            <span class=classe aria-hidden="true">
+                {texte}
+            </span>
+            <span class="lecteur-seul">{nom_accessible}</span>
+        </p>
+        {gestes}
+        {ecoute(ecran, montree, nom_de_l_ecoute(&stem.noms, "ce stem"))}
+        {midi}
+    }
+}
+
+/// Le choix d'origine d'une captation, du groupe radio `groupe` : « De la main de Sacha » et
+/// « Générée par », chacun coché si `choix` est de sa sorte, puis le champ « Nom du générateur »
+/// (`nom`). Taper un nom choisit « Générée par » ; une autre origine choisie garde le nom tapé.
+fn choix_d_origine(
+    groupe: String,
+    choix: RwSignal<ChoixDOrigine>,
+    nom: RwSignal<String>,
+) -> impl IntoView {
+    let boutons = APRES_L_IMPORT
+        .iter()
+        .map(|&sorte| {
+            let cochee = move || choix.with(|choix| Sorte::de(choix) == sorte);
+            let choisir = move |_| choix.set(sorte.origine(&nom.get_untracked()));
+            view! {
+                <label class="choix">
+                    <input type="radio" name=groupe.clone() prop:checked=cochee on:change=choisir />
+                    {sorte.libelle()}
+                </label>
+            }
+        })
+        .collect_view();
+    let taper = move |ev: leptos::ev::Event| {
+        let tape = event_target_value(&ev);
+        choix.set(ChoixDOrigine::Generee(tape.clone()));
+        nom.set(tape);
+    };
+    view! {
+        <fieldset class="reglage">
+            <legend>"Origine :"</legend>
+            <div class="choix-en-ligne">
+                {boutons}
+                <label class="champ">
+                    "Nom du générateur"
+                    <input type="text" prop:value=move || nom.get() on:input=taper />
+                </label>
+            </div>
+        </fieldset>
+    }
+}
+
+/// « Déclarer l'origine… » de la captation `captation`, décrite par `id_du_nom` : il montre ou
+/// cache son choix d'origine (`choix_d_origine`), sans « Aucune origine », puisqu'une origine
+/// déclarée ne se retire pas, « De la main de Sacha » d'abord, et « Déclarer cette origine »
+/// (`declarer_l_origine_d_une_captation`), dont l'issue et l'avertissement vont au bandeau ; fait,
+/// le choix se cache.
+fn origine_de_la_captation(ecran: Ecran, captation: Captation, id_du_nom: String) -> impl IntoView {
+    let montre = RwSignal::new(false);
+    let choix = RwSignal::new(ChoixDOrigine::Main);
+    let nom = RwSignal::new(String::new());
+    let groupe = format!("origine-de-{}", captation.empreinte);
+    view! {
+        <div>
+            <button
+                type="button"
+                aria-describedby=id_du_nom
+                aria-expanded=move || montre.get().to_string()
+                on:click=move |_| montre.update(|montre| *montre = !*montre)
+            >
+                "Déclarer l'origine…"
+            </button>
+        </div>
+        <Show when=move || montre.get()>
+            {choix_d_origine(groupe.clone(), choix, nom)}
+            <div>
+                <button
+                    type="button"
+                    on:click={
+                        let captation = captation.clone();
+                        move |_| {
+                            let choisie = choix.get_untracked();
+                            ecran
+                                .declarer_l_origine_d_une_captation(
+                                    captation.clone(),
+                                    &choisie,
+                                    move |fait| {
+                                        if fait {
+                                            montre.set(false);
+                                        }
+                                    },
+                                );
+                        }
+                    }
+                >
+                    "Déclarer cette origine"
+                </button>
+            </div>
+        </Show>
+    }
+}
+
+/// Une captation de l'idée, sa ligne dans le volet (R25) : son titre (`titre_de_la_captation`),
+/// ses lignes en mots (`captation_montree`) ; une prise, son écoute, ou le constat, `canPlayType`
+/// demandé seulement d'un format qui a un type (`type_a_demander`) ; un texte versé, « Lire le
+/// texte » ; une prise en stems, chacun de ses stems ; d'une idée qui n'est pas retirée
+/// (`trier`), « Déclarer l'origine… ». Ni identifiant ni empreinte à l'écran.
+fn captation_du_volet(ecran: Ecran, trier: Signal<bool>, vue: CaptationVue) -> impl IntoView {
+    let empreinte = vue.captation.empreinte.clone();
+    let id_du_nom = format!("nom-{empreinte}");
+    let prise_seule = vue.captation.sorte == commandes::Sorte::Prise && vue.stems.is_empty();
+    let reponse = if prise_seule {
+        type_a_demander(&vue.faits).map(ce_que_dit_l_appareil)
+    } else {
+        None
+    };
+    let montree = RwSignal::new(captation_montree(&vue, reponse.as_deref()));
+    let lignes = montree.with_untracked(|montree| montree.lignes.clone());
+    let ecouter = prise_seule
+        .then(|| ecoute(ecran, montree, nom_de_l_ecoute(&vue.noms, "cette prise")).into_any());
+    let lire = (vue.captation.sorte == commandes::Sorte::TexteVerse)
+        .then(|| texte_verse(ecran, vue.captation.clone(), id_du_nom.clone()));
+    let stems = (!vue.stems.is_empty()).then(|| {
+        let stems = vue
+            .stems
+            .iter()
+            .cloned()
+            .map(|stem| {
+                view! {
+                    <li class="stem">{stem_du_volet(ecran, trier, empreinte.clone(), stem)}</li>
+                }
+            })
+            .collect_view();
+        view! { <ul class="stems">{stems}</ul> }
+    });
+    let declarer = {
+        let (captation, id) = (vue.captation.clone(), id_du_nom.clone());
+        move || {
+            trier
+                .get()
+                .then(|| origine_de_la_captation(ecran, captation.clone(), id.clone()))
+        }
+    };
+    view! {
+        <li class="captation">
+            <h4>{titre_de_la_captation(&vue)}</h4>
+            {lignes_montrees(lignes, Some(id_du_nom))}
+            {ecouter}
+            {lire}
+            {stems}
+            {declarer}
+        </li>
+    }
+}
+
 /// Le volet de l'idée choisie : son titre, qui prend le focus à l'ouverture, « Fermer », le texte
 /// entier, ce que l'idée est, en mots, « Texte complété » et « Compléter », ses étiquettes, chacune
-/// avec « Ôter », « Étiquette » et « Poser l'étiquette », ses liens, chacun avec « Délier », et
-/// « Retirer », ou « Rétablir » pour une idée retirée. Les champs et leurs boutons restent montés
-/// quand l'idée se relit : le focus qu'ils portent y reste.
+/// avec « Ôter », « Étiquette » et « Poser l'étiquette », ses liens, chacun avec « Délier », ses
+/// captations, une ligne chacune (`captation_du_volet`), et « Retirer », ou « Rétablir » pour une
+/// idée retirée. Les champs et leurs boutons restent montés quand l'idée se relit : le focus qu'ils
+/// portent y reste.
 #[component]
 pub(super) fn VoletDeLIdee(ecran: Ecran) -> impl IntoView {
     let boite = ecran.boite;
@@ -131,6 +496,14 @@ pub(super) fn VoletDeLIdee(ecran: Ecran) -> impl IntoView {
         )
     };
     let trier = move || offerts().trier;
+    let trier_une_captation = Signal::derive(trier);
+    let captations = move || {
+        boite.idee.with(|idee| {
+            idee.as_ref()
+                .map(|i| i.vue.captations_vues.clone())
+                .unwrap_or_default()
+        })
+    };
     let poser_au_clavier = move |ev: leptos::ev::KeyboardEvent| {
         if envoi_au_clavier(&ev.key(), ev.repeat(), ev.is_composing()) {
             ev.prevent_default();
@@ -238,6 +611,17 @@ pub(super) fn VoletDeLIdee(ecran: Ecran) -> impl IntoView {
                                 </Show>
                             </li>
                         }
+                    }
+                />
+            </ul>
+            <h3>"Captations"</h3>
+            <p hidden=move || !captations().is_empty()>{CASE_VIDE}</p>
+            <ul class="captations">
+                <For
+                    each=captations
+                    key=cle_de_la_captation
+                    children=move |vue: CaptationVue| {
+                        captation_du_volet(ecran, trier_une_captation, vue)
                     }
                 />
             </ul>

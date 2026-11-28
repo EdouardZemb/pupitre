@@ -1,14 +1,16 @@
-//! L'écran de la boîte d'idées : ce que partagent ses vues, ses lectures et ses gestes, et la
-//! conduite de l'import, unité par unité.
+//! L'écran de la boîte d'idées : ce que partagent ses vues, ses lectures et ses gestes, la
+//! conduite de l'import, unité par unité, et, dans le volet de l'idée, les gestes et la lecture
+//! d'une captation : son origine, le type d'un stem, un texte versé, l'échec d'une écoute.
 
 use commandes::{
-    ANNULER, BOITE, CLORE_L_IMPORT, COMPLETER, CloreLImport, Completer, DECLARER_UNE_ORIGINE,
-    DELIER, DeclarationDUnDossier, DeclarerUneOrigine, ENREGISTRER_UNE_REQUETE, ETAT_DU_FONDS,
-    Enregistrer, EtatDuFonds, Etiqueter, Faite, Fenetre, FichierVerse, INSPECTER_UN_DOSSIER,
-    ImportClos, ImportOuvert, Inspection, JOURNAL, NOTER, Notee, Noter, OTER_UNE_ETIQUETTE,
+    ANNULER, BOITE, CHOISIR_LE_TYPE_D_UN_STEM, CLORE_L_IMPORT, COMPLETER, Captation, ChoisirLeType,
+    ChoixDuType, CloreLImport, Completer, DECLARER_UNE_ORIGINE, DELIER, DeclarationDUnDossier,
+    DeclarerUneOrigine, ENREGISTRER_UNE_REQUETE, ETAT_DU_FONDS, Enregistrer, EtatDuFonds,
+    Etiqueter, Faite, Fenetre, FichierVerse, INSPECTER_UN_DOSSIER, ImportClos, ImportOuvert,
+    Inspection, JOURNAL, LIRE_UN_TEXTE_VERSE, NOTER, Notee, Noter, OTER_UNE_ETIQUETTE,
     OUVRIR_L_IMPORT, OuvrirLImport, POSER_UNE_ETIQUETTE, Portee, RELIER, RENOMMER_UNE_REQUETE,
     REQUETES_ENREGISTREES, RETABLIR, RETIREES, RETIRER, Raison, Refus, Renommer, Requete,
-    RequeteEnregistree, SUPPRIMER_UNE_REQUETE, Supprimer, VERSER_UN_FICHIER,
+    RequeteEnregistree, SUPPRIMER_UNE_REQUETE, Supprimer, TexteLu, VERSER_UN_FICHIER,
     VERSER_UNE_PRISE_EN_STEMS, VUE_D_UNE_IDEE, VerserUnFichier, VerserUnePriseEnStems, Viser,
     VueDUneIdee, VueDeLaBoite, VueDesRetirees, VueDuJournal,
 };
@@ -20,7 +22,10 @@ use serde::de::DeserializeOwned;
 use wasm_bindgen::JsCast;
 
 use crate::app::Etat;
-use crate::import::{Conduite, Unite, declarations_choisies, origine_a_declarer, relire_apres};
+use crate::ecoute::{CaptationMontree, apres_une_erreur, texte_a_montrer};
+use crate::import::{
+    ChoixDOrigine, Conduite, Unite, declarations_choisies, origine_a_declarer, relire_apres,
+};
 use crate::natif;
 
 use super::etat::{
@@ -1022,6 +1027,67 @@ impl Ecran {
             origine,
         });
         self.faire(DECLARER_UNE_ORIGINE, commande, |_| {});
+    }
+
+    /// « Déclarer cette origine », dans le volet de l'idée : l'origine choisie `origine`
+    /// (`origine_a_declarer`) sur la seule captation `captation` (`Portee::Captation` ; R25). Un
+    /// nom de générateur vide se refuse au bandeau avant l'envoi ; le reste, comme un geste
+    /// (`faire`) : son issue, et son avertissement (une origine générée qui se garde), au bandeau,
+    /// puis `apres`, qui reçoit vrai si le geste est fait, puis la relecture de l'idée.
+    pub(super) fn declarer_l_origine_d_une_captation(
+        self,
+        captation: Captation,
+        origine: &ChoixDOrigine,
+        apres: impl FnOnce(bool) + 'static,
+    ) {
+        let origine = match origine_a_declarer(origine) {
+            Ok(origine) => origine,
+            Err(message) => {
+                self.refuser(message);
+                return;
+            }
+        };
+        let commande = argument(&DeclarerUneOrigine {
+            portee: Portee::Captation(captation),
+            origine,
+        });
+        self.faire(DECLARER_UNE_ORIGINE, commande, apres);
+    }
+
+    /// « Garder » ou « Choisir ce type », sur un stem : le choix `choix` du type du stem `stem` de
+    /// la prise `prise` (question 18), comme un geste (`faire`) ; l'idée relue montre le type gardé
+    /// ou choisi.
+    pub(super) fn choisir_le_type(self, prise: String, stem: String, choix: ChoixDuType) {
+        let commande = argument(&ChoisirLeType { prise, stem, choix });
+        self.faire(CHOISIR_LE_TYPE_D_UN_STEM, commande, |_| {});
+    }
+
+    /// « Lire le texte » : le texte versé `captation`, lu par `lire_un_texte_verse`, se pose dans
+    /// `texte`, tel quel ou « Ce texte versé est illisible. » (`texte_a_montrer`) ; une lecture,
+    /// dont seul le refus va au bandeau.
+    pub(super) fn lire_le_texte(self, captation: Captation, texte: RwSignal<Option<String>>) {
+        let etat = self.etat;
+        leptos::task::spawn_local(async move {
+            match natif::invoquer::<TexteLu>(LIRE_UN_TEXTE_VERSE, argument(&captation)).await {
+                Ok(lu) => texte.set(Some(texte_a_montrer(&lu))),
+                Err(refus) => etat.apres_un_geste(&Err(refus)),
+            }
+        });
+    }
+
+    /// L'évènement `error` de l'élément audio de la captation montrée `montree` : sa lecture a
+    /// échoué ; elle dit le constat, sans adresse (`apres_une_erreur`), sans fenêtre d'erreur ni
+    /// rien au bandeau (CAP-03 · 12). Son élément audio parti, si le focus était sur lui, il va
+    /// au titre du volet.
+    pub(super) fn apres_une_erreur_de_lecture(self, montree: RwSignal<CaptationMontree>) {
+        montree.set(apres_une_erreur(montree.get_untracked()));
+        let focus = self.focus;
+        leptos::task::spawn_local(async move {
+            leptos::task::tick().await;
+            if actif() == Actif::Absent {
+                focus.set(Some(Cible::TitreDeLIdee));
+            }
+        });
     }
 }
 

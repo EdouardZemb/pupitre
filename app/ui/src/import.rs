@@ -370,14 +370,14 @@ fn rangs_des_sans_nom(rangs: &[u64]) -> String {
 
 /// `n` (`groupe`), suivi du mot qui le compte, au singulier jusqu'à un : « 0 fichier »,
 /// « 2 fichiers ».
-fn nombre(n: u64, singulier: &str, pluriel: &str) -> String {
+pub(crate) fn nombre(n: u64, singulier: &str, pluriel: &str) -> String {
     let mot = if n <= 1 { singulier } else { pluriel };
     format!("{} {mot}", groupe(n))
 }
 
 /// `n` en chiffres, groupés par trois depuis la droite, une espace insécable (U+00A0) entre deux
 /// groupes : « 83 009 » ; une seule règle pour tout nombre groupé à l'écran (balayage Q13).
-fn groupe(n: u64) -> String {
+pub(crate) fn groupe(n: u64) -> String {
     let chiffres = n.to_string();
     let mut groupes = String::new();
     for (rang, chiffre) in chiffres.chars().enumerate() {

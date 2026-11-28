@@ -8,6 +8,337 @@
 //! captation montrée à `apres_une_erreur`. Aucun identifiant ni empreinte dans un texte montré :
 //! l'empreinte ne sert qu'à l'adresse.
 
+use commandes::{
+    CaptationVue, FaitsDUneCaptation, MidiVu, OrigineDeclaree, Sorte, StemVu, TexteLu, TypeDeStem,
+    TypeVu,
+};
+use noyau::donnees::boite::duree_affichee;
+use noyau::donnees::protocole::type_du_format;
+
+use crate::import::{groupe, nombre};
+
+/// « Lecture impossible sur cet appareil. » (CAP-03 · 12).
+pub(crate) const LECTURE_IMPOSSIBLE: &str = "Lecture impossible sur cet appareil.";
+
+/// Ce que dit un texte versé que l'établi ne décode pas, ni en UTF-8 ni en UTF-16 avec sa marque
+/// (CAP-03, cas limites).
+const TEXTE_ILLISIBLE: &str = "Ce texte versé est illisible.";
+
+/// Ce qu'écrit une valeur absente : un tiret cadratin, jamais un blanc (§ 50 · 4.1).
+const ABSENT: &str = "—";
+
+/// Les douze types d'un stem, dans l'ordre de la liste « Choisir le type » (question 18).
+pub(crate) const TYPES_DE_STEM: [TypeDeStem; 12] = [
+    TypeDeStem::Voix,
+    TypeDeStem::Choeurs,
+    TypeDeStem::Batterie,
+    TypeDeStem::Percussions,
+    TypeDeStem::Basse,
+    TypeDeStem::Guitare,
+    TypeDeStem::Clavier,
+    TypeDeStem::Cordes,
+    TypeDeStem::Cuivres,
+    TypeDeStem::Synthe,
+    TypeDeStem::Effets,
+    TypeDeStem::Autre,
+];
+
+/// L'adresse d'une captation servie par le protocole : `http://captation.localhost/<empreinte>`
+/// (§ 40 · 7.5).
+pub(crate) fn adresse(empreinte: &str) -> String {
+    format!("http://captation.localhost/{empreinte}")
+}
+
+/// Vrai si l'appareil dit pouvoir lire : `canPlayType` rend `"maybe"` ou `"probably"` ; `""`,
+/// faux, comme toute autre réponse.
+pub(crate) fn lisible_par_l_appareil(reponse: &str) -> bool {
+    matches!(reponse, "maybe" | "probably")
+}
+
+/// Le type à demander à l'appareil (`canPlayType`) pour un audio de faits `faits` : celui de son
+/// format (`type_du_format`) ; `None` sans format (un fichier illisible), ou d'un format sans
+/// type, un `caf` et un `wma` compris : l'écran ne demande rien (R3).
+pub(crate) fn type_a_demander(faits: &FaitsDUneCaptation) -> Option<&'static str> {
+    faits.format.as_deref().and_then(type_du_format)
+}
+
+/// Ce que montre une captation, sa ligne dans le volet de l'idée (R25) : ses lignes (« Nom
+/// d'origine : … », « Autres noms : … », l'origine, puis chaque fait, un fait absent écrit `—`),
+/// l'adresse à écouter, ou le constat.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CaptationMontree {
+    pub(crate) lignes: Vec<String>,
+    pub(crate) ecoute: Option<String>,
+    pub(crate) constat: Option<&'static str>,
+}
+
+/// Ce qu'est ce que montre une ligne, qui dit ses faits : une prise, un stem, une prise en stems,
+/// un MIDI ou un texte versé.
+#[derive(Clone, Copy)]
+enum Genre {
+    Prise,
+    Stem,
+    PriseEnStems,
+    Midi,
+    Texte,
+}
+
+/// « Nom d'origine : … », le premier nom vu, et « Autres noms : … », les autres, dans l'ordre de
+/// leurs octets, séparés par une virgule ; `—` pour l'un ou l'autre absent.
+fn lignes_des_noms(noms: &[String]) -> [String; 2] {
+    let (premier, autres) = match noms.split_first() {
+        Some((premier, autres)) => (premier.as_str(), autres.join(", ")),
+        None => (ABSENT, String::new()),
+    };
+    let autres = if autres.is_empty() {
+        ABSENT.to_string()
+    } else {
+        autres
+    };
+    [
+        format!("Nom d'origine : {premier}"),
+        format!("Autres noms : {autres}"),
+    ]
+}
+
+/// `n` groupé (`groupe`), suivi de `unite` ; `—` sans `n`, sans unité.
+fn nombre_ou_tiret(n: Option<u64>, unite: &str) -> String {
+    match n {
+        Some(n) => format!("{}{unite}", groupe(n)),
+        None => ABSENT.to_string(),
+    }
+}
+
+/// Les faits que dit une ligne du genre `genre`, chacun en mots, un fait absent écrit `—`, les
+/// nombres groupés comme partout à l'écran : d'une prise, « Format : wav », « Durée : 0:01 »,
+/// « Canaux : 2 », « Fréquence : 44 100 Hz » et « Bits : 16 », les faits de son en-tête ; d'un
+/// stem, son format et sa durée, les seuls faits que porte son entrée dans la prise ; d'une prise
+/// en stems, sa durée, celle de son stem le plus long, chaque stem disant les siens ; d'un MIDI,
+/// « Format : smf1 » et « Division : 480 » ; d'un texte versé, son format.
+fn lignes_des_faits(faits: &FaitsDUneCaptation, genre: Genre) -> Vec<String> {
+    let le_format = || format!("Format : {}", faits.format.as_deref().unwrap_or(ABSENT));
+    let la_duree = || format!("Durée : {}", duree_affichee(faits.duree_ms));
+    match genre {
+        Genre::Prise => vec![
+            le_format(),
+            la_duree(),
+            format!(
+                "Canaux : {}",
+                nombre_ou_tiret(faits.canaux.map(u64::from), "")
+            ),
+            format!(
+                "Fréquence : {}",
+                nombre_ou_tiret(faits.frequence.map(u64::from), " Hz")
+            ),
+            format!("Bits : {}", nombre_ou_tiret(faits.bits.map(u64::from), "")),
+        ],
+        Genre::Stem => vec![le_format(), la_duree()],
+        Genre::PriseEnStems => vec![la_duree()],
+        Genre::Midi => vec![
+            le_format(),
+            format!(
+                "Division : {}",
+                nombre_ou_tiret(faits.division.map(u64::from), "")
+            ),
+        ],
+        Genre::Texte => vec![le_format()],
+    }
+}
+
+/// L'adresse à écouter, ou le constat, de l'audio d'empreinte `empreinte` et de faits `faits`,
+/// `reponse` ce que `canPlayType` a rendu pour son type : l'adresse si son format a un type et que
+/// l'appareil dit pouvoir le lire ; sinon le constat, sans adresse, un audio sans format ou d'un
+/// format sans type compris, même si une réponse venait (R3).
+fn ecoute_ou_constat(
+    empreinte: &str,
+    faits: &FaitsDUneCaptation,
+    reponse: Option<&str>,
+) -> (Option<String>, Option<&'static str>) {
+    let lisible = type_a_demander(faits).is_some() && reponse.is_some_and(lisible_par_l_appareil);
+    if lisible {
+        (Some(adresse(empreinte)), None)
+    } else {
+        (None, Some(LECTURE_IMPOSSIBLE))
+    }
+}
+
+/// La captation `vue` montrée, `reponse` ce que `canPlayType` a rendu pour son type ; `None` sans
+/// type (`type_du_format`, un `caf` et un `wma` compris) : le constat, sans le demander (R3). Une
+/// prise s'écoute, ou dit le constat ; une prise en stems ne s'écoute qu'en ses stems
+/// (`stem_montre`), un MIDI et un texte versé ne s'écoutent pas : ni adresse, ni constat. Une
+/// valeur, jamais une erreur.
+pub(crate) fn captation_montree(vue: &CaptationVue, reponse: Option<&str>) -> CaptationMontree {
+    let genre = match vue.captation.sorte {
+        Sorte::Prise if vue.stems.is_empty() => Genre::Prise,
+        Sorte::Prise => Genre::PriseEnStems,
+        Sorte::MidiVerseSeul => Genre::Midi,
+        Sorte::TexteVerse => Genre::Texte,
+    };
+    let mut lignes = Vec::from(lignes_des_noms(&vue.noms));
+    lignes.push(origine_en_mots(&vue.origine));
+    lignes.extend(lignes_des_faits(&vue.faits, genre));
+    let (ecoute, constat) = match genre {
+        Genre::Prise => ecoute_ou_constat(&vue.captation.empreinte, &vue.faits, reponse),
+        _ => (None, None),
+    };
+    CaptationMontree {
+        lignes,
+        ecoute,
+        constat,
+    }
+}
+
+/// Le stem `stem` montré, `reponse` ce que `canPlayType` a rendu pour son type : ses noms et ses
+/// faits, l'adresse à écouter, ou le constat, comme une prise : chaque stem s'écoute seul. La vue
+/// d'un stem ne porte pas d'origine, que dit sa prise ; son type se dit à part (`type_en_mots`).
+pub(crate) fn stem_montre(stem: &StemVu, reponse: Option<&str>) -> CaptationMontree {
+    let mut lignes = Vec::from(lignes_des_noms(&stem.noms));
+    lignes.extend(lignes_des_faits(&stem.faits, Genre::Stem));
+    let (ecoute, constat) = ecoute_ou_constat(&stem.empreinte, &stem.faits, reponse);
+    CaptationMontree {
+        lignes,
+        ecoute,
+        constat,
+    }
+}
+
+/// Les lignes du MIDI d'un stem : ses noms, puis son format et sa division.
+pub(crate) fn lignes_du_midi(midi: &MidiVu) -> Vec<String> {
+    let mut lignes = Vec::from(lignes_des_noms(&midi.noms));
+    lignes.extend(lignes_des_faits(&midi.faits, Genre::Midi));
+    lignes
+}
+
+/// La captation montrée après l'évènement `error` de son élément audio : le constat, sans adresse.
+pub(crate) fn apres_une_erreur(montree: CaptationMontree) -> CaptationMontree {
+    CaptationMontree {
+        ecoute: None,
+        constat: Some(LECTURE_IMPOSSIBLE),
+        ..montree
+    }
+}
+
+/// L'origine en mots : « Origine : de la main de Sacha », « Origine : générée par Atelier inventé,
+/// Forge », « Origine : — ».
+pub(crate) fn origine_en_mots(origine: &OrigineDeclaree) -> String {
+    match origine {
+        OrigineDeclaree::Aucune => format!("Origine : {ABSENT}"),
+        OrigineDeclaree::Main => "Origine : de la main de Sacha".to_string(),
+        OrigineDeclaree::Generee { noms } if noms.is_empty() => {
+            format!("Origine : générée par {ABSENT}")
+        }
+        OrigineDeclaree::Generee { noms } => format!("Origine : générée par {}", noms.join(", ")),
+    }
+}
+
+/// Les douze types d'un stem, dans les deux sens, douze bras chacun (balayage Q12) : le libellé
+/// d'un `commandes::TypeDeStem` (« chœurs » pour `Choeurs`), le même que le noyau écrit
+/// (`stems::TypeDeStem::libelle`).
+pub(crate) fn libelle_du_type(type_de_stem: TypeDeStem) -> &'static str {
+    match type_de_stem {
+        TypeDeStem::Voix => "voix",
+        TypeDeStem::Choeurs => "chœurs",
+        TypeDeStem::Batterie => "batterie",
+        TypeDeStem::Percussions => "percussions",
+        TypeDeStem::Basse => "basse",
+        TypeDeStem::Guitare => "guitare",
+        TypeDeStem::Clavier => "clavier",
+        TypeDeStem::Cordes => "cordes",
+        TypeDeStem::Cuivres => "cuivres",
+        TypeDeStem::Synthe => "synthé",
+        TypeDeStem::Effets => "effets",
+        TypeDeStem::Autre => "autre",
+    }
+}
+
+/// Le type que choisit « Choisir le type » d'après son libellé (`libelle_du_type`) ; `None` pour
+/// tout autre texte, la valeur stockée d'un type (`choeurs`) comprise.
+pub(crate) fn type_du_libelle(libelle: &str) -> Option<TypeDeStem> {
+    let type_de_stem = match libelle {
+        "voix" => TypeDeStem::Voix,
+        "chœurs" => TypeDeStem::Choeurs,
+        "batterie" => TypeDeStem::Batterie,
+        "percussions" => TypeDeStem::Percussions,
+        "basse" => TypeDeStem::Basse,
+        "guitare" => TypeDeStem::Guitare,
+        "clavier" => TypeDeStem::Clavier,
+        "cordes" => TypeDeStem::Cordes,
+        "cuivres" => TypeDeStem::Cuivres,
+        "synthé" => TypeDeStem::Synthe,
+        "effets" => TypeDeStem::Effets,
+        "autre" => TypeDeStem::Autre,
+        _ => return None,
+    };
+    Some(type_de_stem)
+}
+
+/// Le type d'un stem : son texte, son nom accessible, et s'il s'écrit en italique (question 18 ;
+/// § 50 · 4.1 et 4.2). Proposé, en attente : « ~ voix », « voix, en attente », en italique ;
+/// gardé : « ⇣ voix », « voix, venu d'un fichier » ; choisi, saisi : « voix », sans glyphe. Le nom
+/// accessible ne porte jamais de glyphe : `~` et `⇣` ne disent rien seuls.
+pub(crate) fn type_en_mots(type_vu: &TypeVu) -> (String, String, bool) {
+    match type_vu {
+        TypeVu::Propose(type_de_stem) => {
+            let libelle = libelle_du_type(type_de_stem.clone());
+            (
+                format!("~ {libelle}"),
+                format!("{libelle}, en attente"),
+                true,
+            )
+        }
+        TypeVu::Garde(type_de_stem) => {
+            let libelle = libelle_du_type(type_de_stem.clone());
+            (
+                format!("⇣ {libelle}"),
+                format!("{libelle}, venu d'un fichier"),
+                false,
+            )
+        }
+        TypeVu::Choisi(type_de_stem) => {
+            let libelle = libelle_du_type(type_de_stem.clone());
+            (libelle.to_string(), libelle.to_string(), false)
+        }
+    }
+}
+
+/// Le texte versé à montrer : le texte tel quel, ou « Ce texte versé est illisible. ».
+pub(crate) fn texte_a_montrer(lu: &TexteLu) -> String {
+    lu.texte
+        .clone()
+        .unwrap_or_else(|| TEXTE_ILLISIBLE.to_string())
+}
+
+/// Le titre d'une captation dans le volet de l'idée, sa sorte et son format : « Prise · wav »,
+/// « MIDI versé · smf1 », « Texte versé · chordpro », `—` sans format ; d'une prise en stems,
+/// « Prise en stems · 10 stems », au singulier jusqu'à un.
+pub(crate) fn titre_de_la_captation(vue: &CaptationVue) -> String {
+    let format = vue.faits.format.as_deref().unwrap_or(ABSENT);
+    match vue.captation.sorte {
+        Sorte::Prise if !vue.stems.is_empty() => format!(
+            "Prise en stems · {}",
+            nombre(vue.stems.len() as u64, "stem", "stems")
+        ),
+        Sorte::Prise => format!("Prise · {format}"),
+        Sorte::MidiVerseSeul => format!("MIDI versé · {format}"),
+        Sorte::TexteVerse => format!("Texte versé · {format}"),
+    }
+}
+
+/// Le titre d'un stem : « Stem · wav », `—` sans format.
+pub(crate) fn titre_du_stem(stem: &StemVu) -> String {
+    format!("Stem · {}", stem.faits.format.as_deref().unwrap_or(ABSENT))
+}
+
+/// Le nom de l'élément audio d'un audio de noms vus `noms` : « Écouter « Démo 1.wav » », par son
+/// premier nom vu ; sans nom, « Écouter » suivi de `sans_nom`, « cette prise » ou « ce stem »
+/// (question 26).
+pub(crate) fn nom_de_l_ecoute(noms: &[String], sans_nom: &str) -> String {
+    match noms.first() {
+        Some(nom) => format!("Écouter « {nom} »"),
+        None => format!("Écouter {sans_nom}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
