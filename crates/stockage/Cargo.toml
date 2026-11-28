@@ -19,6 +19,13 @@ synchro = { path = "../synchro" }
 [features]
 pannes = []
 
+# Le programme qui engendre le dossier de l'essai installé : son test l'engendre, puis l'importe
+# par les services, sur la source sur fichiers ; `test = true` le fait lancer par
+# `cargo test -p stockage`, dans les jobs verifier et windows.
+[[example]]
+name = "dossier_a_verser"
+test = true
+
 [dev-dependencies]
 # `services` avec `en-memoire` : le fonds de mesure s'y engendre sur la paire en mémoire, avant
 # de se rouvrir sur fichiers ; `commandes` : la suite des commandes, que les tests incluent
