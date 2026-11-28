@@ -120,7 +120,8 @@ impl Conduite {
     /// le dernier fichier répondu ou la conduite arrêtée ; rien entre deux. Au singulier jusqu'à
     /// un, les nombres groupés (`groupe`).
     pub(crate) fn avancee(&self) -> Option<String> {
-        let palier = self.faits > 0 && (self.faits % 10 == 0 || self.faits == self.fichiers);
+        let palier =
+            self.faits > 0 && (self.faits.is_multiple_of(10) || self.faits == self.fichiers);
         (palier || self.arretee).then(|| {
             format!(
                 "{} sur {}",
@@ -371,7 +372,7 @@ fn groupe(n: u64) -> String {
     let chiffres = n.to_string();
     let mut groupes = String::new();
     for (rang, chiffre) in chiffres.chars().enumerate() {
-        if rang > 0 && (chiffres.len() - rang) % 3 == 0 {
+        if rang > 0 && (chiffres.len() - rang).is_multiple_of(3) {
             groupes.push('\u{a0}');
         }
         groupes.push(chiffre);
