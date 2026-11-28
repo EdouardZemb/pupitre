@@ -89,8 +89,8 @@ impl Etat {
     }
 
     /// L'avertissement d'une unité de l'import : il s'ajoute au bandeau, sans vider ceux des
-    /// unités d'avant, ni le refus (`Bandeau::ajouter_un_avertissement` ; balayage Q5). Aucun
-    /// « Fermer » ne s'y cache : le focus reste où il est.
+    /// unités d'avant, ni le refus, s'il n'y est pas déjà (`Bandeau::ajouter_un_avertissement` ;
+    /// balayage Q5). Aucun « Fermer » ne s'y cache : le focus reste où il est.
     pub fn ajouter_un_avertissement(self, avertissement: String) {
         self.bandeau
             .update(|b| b.ajouter_un_avertissement(avertissement));

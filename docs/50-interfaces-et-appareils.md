@@ -160,17 +160,18 @@ un, chaque réponse attendue avant le suivant, puis chaque jeu, puis clôt l'imp
 L'avancée se dit dans une région de statut, tous les dix fichiers versés, au dernier et à
 l'arrêt (« 10 fichiers versés sur 25 »), sans minuterie : chaque réponse la fait avancer.
 « Arrêter » arrête l'import entre deux versements, et le volet dit « L'import s'est arrêté ;
-il reste ouvert. ». Pendant l'import, « Fermer » reste visible, marqué désactivé
-(`aria-disabled`), ni lui ni Échap ne ferment rien, et « Importer un dossier… » ramène le
-volet, sans inspecter ; un autre volet peut s'ouvrir, et l'import continue. Clos, le volet
-montre « Rapport d'import », une ligne par compte (« Vus : 80 fichiers, 83 009 octets »,
-« Versés : … », « Dédoublonnés : … », « Illisibles, parmi les versés : … », « Ignorés : … »,
-« Sans nom, parmi les versés : 2 fichiers, … (les fichiers n° 4 et 9) », « Origines
-changées : 2 »), sans identifiant ni empreinte, puis « Origine des dossiers », où chaque
-dossier offre « Déclarer l'origine de ce dossier… ». La boîte et l'état du fonds se relisent
-une fois, à la clôture. Un import qui s'arrête sans clôture, par « Arrêter » ou sur un
-versement refusé, après au moins un versement accepté, les relit aussi une fois, à l'arrêt :
-les idées nées paraissent sans attendre une clôture.
+il reste ouvert : rechoisir son dossier le reprend, s'il a déjà versé un fichier sous son
+nom ; sinon, le prochain import le clôt. ». Pendant l'import, « Fermer » reste visible,
+marqué désactivé (`aria-disabled`), ni lui ni Échap ne ferment rien, et « Importer un
+dossier… » ramène le volet, sans inspecter ; un autre volet peut s'ouvrir, et l'import
+continue. Clos, le volet montre « Rapport d'import », une ligne par compte (« Vus : 80
+fichiers, 83 009 octets », « Versés : … », « Dédoublonnés : … », « Illisibles, parmi les
+versés : … », « Ignorés : … », « Sans nom, parmi les versés : 2 fichiers, … (les fichiers
+n° 4 et 9) », « Origines changées : 2 »), sans identifiant ni empreinte, puis « Origine des
+dossiers », où chaque dossier offre « Déclarer l'origine de ce dossier… ». La boîte et
+l'état du fonds se relisent une fois, à la clôture. Un import qui s'arrête sans clôture, par
+« Arrêter » ou sur un versement refusé, après au moins un versement accepté, les relit aussi
+une fois, à l'arrêt : les idées nées paraissent sans attendre une clôture.
 
 **La reprise, et l'import resté ouvert ailleurs** (question 35). Le dossier d'un import
 resté ouvert, s'il le reprend, dit « Cet import reprend celui resté ouvert : les fichiers

@@ -23,8 +23,12 @@ pub(crate) const IMPORT_REPRIS: &str =
     "Cet import reprend celui resté ouvert : les fichiers déjà versés ne se relisent pas.";
 
 /// Le constat du volet quand la conduite s'arrête avant la clôture, par « Arrêter » ou sur un
-/// refus, que le bandeau dit : l'import reste ouvert (question 2).
-pub(crate) const IMPORT_ARRETE: &str = "L'import s'est arrêté ; il reste ouvert.";
+/// refus, que le bandeau dit : l'import reste ouvert (question 2). « Verser » ne s'offrant plus,
+/// il dit comment le finir, par la règle de l'avertissement de l'état du fonds
+/// (`IMPORT_RESTE_OUVERT`, aux services).
+pub(crate) const IMPORT_ARRETE: &str = "L'import s'est arrêté ; il reste ouvert : rechoisir son \
+                                        dossier le reprend, s'il a déjà versé un fichier sous \
+                                        son nom ; sinon, le prochain import le clôt.";
 
 /// Le refus d'un nom de générateur vide, une fois ses blancs ôtés : le texte du noyau
 /// (`gestes::Impossible::NomDeGenerateurVide`), dit avant l'envoi.
@@ -171,26 +175,36 @@ pub(crate) enum ChoixDOrigine {
     Generee(String),
 }
 
-/// L'origine à déclarer que dit le choix `origine` : un nom de générateur vide, une fois ses blancs
-/// ôtés, se refuse avant l'envoi, « Le nom du générateur est vide. », comme le noyau
-/// (`gestes.rs:200`, `:260`) ; un autre part tel qu'il est tapé, un caractère de contrôle compris,
-/// que les services refusent, et leur refus va au bandeau.
+/// L'origine à déclarer que dit le choix `origine`, à l'import comme après lui : un nom de
+/// générateur part sans ses blancs de tête et de fin (`str::trim`), et « Atelier inventé  » ne fait
+/// pas un second générateur ; vide une fois ses blancs ôtés, il se refuse avant l'envoi, « Le nom
+/// du générateur est vide. », comme le noyau (`gestes.rs:200`, `:260`) ; le reste part tel qu'il
+/// est tapé, un caractère de contrôle compris, que les services refusent, et leur refus va au
+/// bandeau.
 pub(crate) fn origine_a_declarer(
     origine: &ChoixDOrigine,
 ) -> Result<OrigineADeclarer, &'static str> {
     match origine {
         ChoixDOrigine::Aucune => Ok(OrigineADeclarer::Aucune),
         ChoixDOrigine::Main => Ok(OrigineADeclarer::Main),
-        ChoixDOrigine::Generee(nom) if nom.trim().is_empty() => Err(GENERATEUR_SANS_NOM),
-        ChoixDOrigine::Generee(nom) => Ok(OrigineADeclarer::Generee { nom: nom.clone() }),
+        ChoixDOrigine::Generee(tape) => {
+            let nom = tape.trim();
+            if nom.is_empty() {
+                Err(GENERATEUR_SANS_NOM)
+            } else {
+                Ok(OrigineADeclarer::Generee {
+                    nom: nom.to_string(),
+                })
+            }
+        }
     }
 }
 
 /// Les déclarations à envoyer : chaque choix avec un jeu ou une origine, un choix sans l'un ni
-/// l'autre est omis ; un nom de générateur vide, une fois ses blancs ôtés, refuse avant l'envoi,
-/// « Le nom du générateur est vide. », comme le noyau (`gestes.rs:200`, `:260`) ; un nom qui porte
-/// un caractère de contrôle part tel quel, et le refus des services va au bandeau
-/// (`origine_a_declarer`).
+/// l'autre est omis ; un nom de générateur part sans ses blancs de tête et de fin, et, vide une
+/// fois ses blancs ôtés, refuse avant l'envoi, « Le nom du générateur est vide. », comme le noyau
+/// (`gestes.rs:200`, `:260`) ; le reste part tel qu'il est tapé, un caractère de contrôle compris,
+/// et le refus des services va au bandeau (`origine_a_declarer`).
 pub(crate) fn declarations_choisies(
     choix: &[(String, ChoixDuDossier)],
 ) -> Result<Vec<DeclarationDUnDossier>, &'static str> {

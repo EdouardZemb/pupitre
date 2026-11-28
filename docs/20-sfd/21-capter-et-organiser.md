@@ -224,8 +224,10 @@ destructrice explicite.
   propose, en attente, et ses déclarations : jeu de stems, s'il porte un fichier audio, et
   origine. « Verser » envoie les déclarations, puis verse les fichiers un à un, chaque jeu
   ensuite, et clôt l'import ; l'écran en dit l'**avancée**, en fichiers versés sur le nombre
-  à verser, et « Arrêter » l'arrête entre deux versements, l'import restant ouvert. Clos,
-  l'écran montre son rapport.
+  à verser, et « Arrêter » l'arrête entre deux versements ; l'écran dit alors « L'import
+  s'est arrêté ; il reste ouvert : rechoisir son dossier le reprend, s'il a déjà versé un
+  fichier sous son nom ; sinon, le prochain import le clôt. » Clos, l'écran montre son
+  rapport.
 - Un fonds en **lecture seule** refuse l'import entier, dès l'inspection, avant toute
   captation. Une captation se verse toujours : c'est la règle d'une capture
   ([CAP-01](#cap-01--capter-en-un-geste)), non d'un import.

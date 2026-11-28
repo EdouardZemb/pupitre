@@ -25,7 +25,7 @@ use super::etat::EtatDeLaBoite;
 use super::fenetre::Etalon;
 use super::focus::{
     Commande, ControleDUneLigne, GesteDUneLigne, Liste, ce_que_le_volet_offre,
-    focus_apres_le_geste, focus_de_la_ligne,
+    focus_apres_le_geste, focus_de_la_ligne, libelle_apres_le_geste,
 };
 use super::gestes::{a_regrouper_dans, envoi_au_clavier};
 use super::textes::{
@@ -186,7 +186,10 @@ fn libelle_courant(type_vu: &TypeVu) -> &'static str {
 /// libellés, son type courant choisi, et « Choisir ce type », qui envoie le type choisi :
 /// parcourir la liste au clavier n'envoie rien. Ils restent montés quand l'idée se relit, et le
 /// focus d'un geste reste dans la ligne (`focus_apres_le_geste`) : « Garder » fait ne s'offre
-/// plus, et le focus va à la liste, qui le suit.
+/// plus, et le focus va à la liste, qui le suit. Après chaque geste, fait ou refusé, la liste
+/// revient au type du stem (`libelle_apres_le_geste`), avant que le focus ne la rejoigne : déplacée
+/// avant « Garder », ou laissée sur le type d'un « Choisir ce type » refusé, elle ne montre pas un
+/// type que le stem n'a pas.
 fn gestes_du_stem(
     ecran: Ecran,
     prise: String,
@@ -205,6 +208,14 @@ fn gestes_du_stem(
             let _ = liste.focus();
         }
     };
+    // La liste reprend le libellé du type du stem après le geste ; une ligne partie entre-temps
+    // n'a plus de liste à remettre.
+    let remettre = move |choisi: Option<&'static str>, fait: bool| {
+        let liste = liste.try_get_untracked().flatten();
+        if let (Some(liste), Some(courant)) = (liste, courant.try_get_untracked()) {
+            liste.set_value(libelle_apres_le_geste(choisi, fait, courant));
+        }
+    };
     let garder = {
         let (prise, stem, id) = (prise.clone(), stem.clone(), id_du_nom.clone());
         move || {
@@ -215,7 +226,10 @@ fn gestes_du_stem(
                         prise.clone(),
                         stem.clone(),
                         ChoixDuType::Garder,
-                        move |fait| porter(focus_apres_le_geste(GesteDUneLigne::Garder, fait)),
+                        move |fait| {
+                            remettre(None, fait);
+                            porter(focus_apres_le_geste(GesteDUneLigne::Garder, fait));
+                        },
                     );
                 };
                 view! {
@@ -242,11 +256,15 @@ fn gestes_du_stem(
     let choisir = move |_| {
         let choisi = liste.get_untracked().map(|liste| liste.value());
         if let Some(type_de_stem) = choisi.as_deref().and_then(type_du_libelle) {
+            let libelle = libelle_du_type(type_de_stem.clone());
             ecran.choisir_le_type(
                 prise.clone(),
                 stem.clone(),
                 ChoixDuType::Choisir(type_de_stem),
-                move |fait| porter(focus_apres_le_geste(GesteDUneLigne::ChoisirCeType, fait)),
+                move |fait| {
+                    remettre(Some(libelle), fait);
+                    porter(focus_apres_le_geste(GesteDUneLigne::ChoisirCeType, fait));
+                },
             );
         }
     };

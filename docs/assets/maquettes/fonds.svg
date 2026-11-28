@@ -224,7 +224,8 @@
 
   <!-- 2 · Pendant l'import : « Fermer » reste visible, inactif, et Échap ne ferme rien ; l'avancée,
        dans une région de statut, tous les dix fichiers, au dernier et à l'arrêt ; « Arrêter » arrête
-       entre deux versements, l'import restant ouvert -->
+       entre deux versements, et le volet dit que l'import reste ouvert, puis ce qui le reprend ou
+       le clôt, sur trois lignes -->
   <g font-size="12" fill="#111">
     <text x="415" y="686" font-size="11" fill="#555">2 · pendant l'import</text>
     <rect x="415" y="694" width="370" height="342" rx="6" fill="#fff" stroke="#111"/>
@@ -240,7 +241,9 @@
     <path d="M429 914 H771" stroke="#111" stroke-dasharray="4 3"/>
     <text x="429" y="934" font-size="11" fill="#555">après « Arrêter »</text>
     <text x="429" y="956" font-size="13" font-weight="700">13 fichiers versés sur 81</text>
-    <text x="429" y="976">L'import s'est arrêté ; il reste ouvert.</text>
+    <text x="429" y="976">L'import s'est arrêté ; il reste ouvert : rechoisir son</text>
+    <text x="429" y="994">dossier le reprend, s'il a déjà versé un fichier sous son nom ;</text>
+    <text x="429" y="1012">sinon, le prochain import le clôt.</text>
   </g>
 
   <!-- 3 · Clos : le rapport, compte par compte, les nombres groupés par trois chiffres ; puis

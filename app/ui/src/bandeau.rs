@@ -128,9 +128,12 @@ impl Bandeau {
 
     /// Ajoute l'avertissement d'une unité de l'import après ceux d'avant, sans les vider, ni le
     /// refus (balayage Q5) : passé par `apres_un_geste(Ok)`, qui les vide, l'avertissement d'une
-    /// unité effacerait ceux de la précédente.
+    /// unité effacerait ceux de la précédente. Déjà dans le message, il ne s'ajoute pas : un
+    /// avertissement du stockage, répété à chaque écriture d'un import, ne s'y dit qu'une fois.
     pub fn ajouter_un_avertissement(&mut self, avertissement: String) {
-        self.avertissements.push(avertissement);
+        if !self.avertissements.contains(&avertissement) {
+            self.avertissements.push(avertissement);
+        }
     }
 
     /// Ferme le refus ou les avertissements ; l'état ne se ferme pas.

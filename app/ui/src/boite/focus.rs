@@ -4,7 +4,8 @@
 //! « Importer un dossier… », qui le reprend à la fermeture (`Cible::TitreDeLImport`,
 //! `Cible::BoutonDeLImport`). Elle dit aussi ce que le volet offre au clavier, « Rétablir » et
 //! « Retirer », le drapeau du geste en vol, et où va le focus après le geste d'une ligne du volet
-//! de l'idée, un stem ou une captation.
+//! de l'idée, un stem ou une captation, avec le libellé que la liste « Choisir le type » d'un stem
+//! reprend alors.
 
 use commandes::LigneDeLaBoite;
 use leptos::prelude::*;
@@ -178,6 +179,24 @@ pub(super) fn focus_apres_le_geste(geste: GesteDUneLigne, fait: bool) -> Option<
         (GesteDUneLigne::Garder, true) => Some(ControleDUneLigne::ChoisirLeType),
         (GesteDUneLigne::DeclarerCetteOrigine, true) => Some(ControleDUneLigne::DeclarerLOrigine),
         (GesteDUneLigne::ChoisirCeType, _) | (_, false) => None,
+    }
+}
+
+/// Le libellé que la liste « Choisir le type » d'un stem reprend après son geste, fait ou non
+/// (`fait`) : le type du stem une fois le geste répondu, jamais un type qu'il n'a pas. `choisi`
+/// est le libellé qu'envoie « Choisir ce type », `None` pour « Garder » ; `courant`, celui du type
+/// du stem avant la relecture. « Choisir ce type » fait, la relecture rend courant le libellé
+/// choisi ; sinon, la liste revient au libellé courant : « Garder » fait garde le type proposé,
+/// sous le même libellé, et un geste refusé ne change rien. La liste déplacée avant « Garder », ou
+/// laissée sur le type d'un « Choisir ce type » refusé, y revient ainsi.
+pub(super) fn libelle_apres_le_geste(
+    choisi: Option<&'static str>,
+    fait: bool,
+    courant: &'static str,
+) -> &'static str {
+    match choisi {
+        Some(choisi) if fait => choisi,
+        _ => courant,
     }
 }
 
@@ -539,5 +558,18 @@ mod tests {
             focus_apres_le_geste(GesteDUneLigne::DeclarerCetteOrigine, false),
             None
         );
+    }
+
+    #[test]
+    fn apres_le_geste_d_un_stem_la_liste_revient_a_son_type() {
+        // La liste déplacée sur « basse », puis « Garder » le type proposé, « voix » : fait ou
+        // refusé, elle revient à « voix », le type du stem, qui garde le même libellé.
+        assert_eq!(libelle_apres_le_geste(None, true, "voix"), "voix");
+        assert_eq!(libelle_apres_le_geste(None, false, "voix"), "voix");
+        // « Choisir ce type » fait : le libellé choisi, que la relecture rend courant.
+        assert_eq!(libelle_apres_le_geste(Some("basse"), true, "voix"), "basse");
+        // Refusé : la liste revient au type du stem, qui ne change pas ; elle ne montre plus
+        // « basse », que le stem n'a pas.
+        assert_eq!(libelle_apres_le_geste(Some("basse"), false, "voix"), "voix");
     }
 }
