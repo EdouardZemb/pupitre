@@ -205,7 +205,16 @@ jobs:
     # dont 2 s. Le 2026-11-22, la PR #51, l'import, la source sur fichiers et la place libre
     # compris, n'a passé qu'à chaud : neuf passages verts, le plus long en 7 min 0 s (exécution
     # 44993982995), dont 2 s pour trunk et tauri-cli, et 6 min 57 s sur `f6e4e88` (exécution
-    # 44998445817), dont 1 s. Un délai ne baisse pas, comme le § 70 · 1 le veut pour la mutation.
+    # 44998445817), dont 1 s. Le 2026-11-28, la PR #54, le protocole des captations, l'écran de
+    # l'import, la lecture simple et le programme du dossier de l'essai installé compris, n'a
+    # passé qu'à chaud : quinze passages verts sans le programme, le plus long en 8 min 7 s
+    # (exécution 46156173937), dont 3 s pour trunk et tauri-cli ; puis, sur `77f5357` (exécution
+    # 46171562206), avec la construction du programme (1 min 8 s) et son artefact (1 s),
+    # 20 min 4 s, dont 3 s pour trunk et tauri-cli : le `Cargo.toml` du stockage ayant changé, le
+    # cache n'y a été repris que d'une clé voisine (« full match: false »), et 956 crates s'y sont
+    # recompilées. Le double du plus long, 40 min 8 s, tient dans le délai ; le passage à froid,
+    # le programme compris, n'y est pas remesuré. Un délai ne baisse pas, comme le § 70 · 1 le
+    # veut pour la mutation.
     timeout-minutes: 79
     permissions:
       contents: read
