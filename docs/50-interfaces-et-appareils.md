@@ -173,19 +173,19 @@ l'état du fonds se relisent une fois, à la clôture. Un import qui s'arrête s
 « Arrêter » ou sur un versement refusé, après au moins un versement accepté, les relit aussi
 une fois, à l'arrêt : les idées nées paraissent sans attendre une clôture.
 
-**La reprise, et l'import resté ouvert ailleurs** (question 35). Le dossier d'un import
-resté ouvert, s'il le reprend, dit « Cet import reprend celui resté ouvert : les fichiers
-déjà versés ne se relisent pas. », puis une ligne par déclaration de l'import repris, son
-dossier puis ses parts (« Jeu de stems, déclaré à l'ouverture de cet import »), sans choix :
-« Verser » les renvoie telles quelles. Un dossier qui ne le reprend pas dit « Un import est
-resté ouvert, que ce dossier ne reprend pas : verser celui-ci le clôt, avec ce qu'il a
-versé. ». À l'ouverture du fonds, hors de la lecture seule, le bandeau dit « Un import est
-resté ouvert : rechoisir son dossier le reprend, s'il a déjà versé un fichier sous son nom ;
+**La reprise, et l'import resté ouvert ailleurs.** Le dossier d'un import resté ouvert, s'il
+le reprend, dit « Cet import reprend celui resté ouvert : les fichiers déjà versés ne se
+relisent pas. », puis une ligne par déclaration de l'import repris, son dossier puis ses
+parts (« Jeu de stems, déclaré à l'ouverture de cet import »), sans choix : « Verser » les
+renvoie telles quelles. Un dossier qui ne le reprend pas dit « Un import est resté ouvert,
+que ce dossier ne reprend pas : verser celui-ci le clôt, avec ce qu'il a versé. ». À
+l'ouverture du fonds, hors de la lecture seule, le bandeau dit « Un import est resté
+ouvert : rechoisir son dossier le reprend, s'il a déjà versé un fichier sous son nom ;
 sinon, le prochain import le clôt. ».
 
 **Les captations d'une idée**
 ([CAP-03](20-sfd/21-capter-et-organiser.md#cap-03--importer-un-fonds-existant)). Le volet de
-l'idée montre, sous ses liens, « Captations », puis chaque captation, sa ligne (R25) : son
+l'idée montre, sous ses liens, « Captations », puis chaque captation, sa ligne : son
 titre, sa sorte et son format (« Prise · wav », « Prise en stems · 3 stems », « MIDI versé ·
 smf1 », « Texte versé · chordpro ») ; « Nom d'origine : », son premier nom vu, « Autres
 noms : » et « Origine : » (« Origine : de la main de Sacha », « Origine : générée par
@@ -204,7 +204,7 @@ captation garde son lecteur quand son idée se relit : un geste ne coupe pas son
 le focus reste dans sa ligne.
 
 **Le regroupement**
-([CAP-02](20-sfd/21-capter-et-organiser.md#cap-02--trier-la-boîte-didées) ; R21 ; V10).
+([CAP-02](20-sfd/21-capter-et-organiser.md#cap-02--trier-la-boîte-didées)).
 Cochée, la case « À regrouper » ajoute sa captation aux choix, qui peuvent venir de
 plusieurs idées. Le volet d'une idée non retirée offre alors, dès qu'une captation est
 choisie, « Vider les choix », qui les vide sans rien envoyer au fonds, et, s'il en est

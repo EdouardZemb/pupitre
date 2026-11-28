@@ -347,8 +347,8 @@ aucune origine.
     *alors* aucun des deux n'est ouvert, et le rapport les compte parmi les ignorés, avec
     leurs octets.
 12. *Étant donné* une prise que la lecture simple de l'appareil ne sait pas jouer, *quand*
-    Sacha l'écoute, *alors* l'établi montre ses faits et « lecture impossible sur cet
-    appareil », et aucune erreur.
+    Sacha l'écoute, *alors* l'établi montre ses faits et « Lecture impossible sur cet
+    appareil. », et aucune erreur.
 13. *Étant donné* une taille à verser plus grande que la place libre, *quand* Sacha importe
     le dossier, *alors* rien n'est versé, et Pupitre dit la taille à verser et ce qui
     manque.

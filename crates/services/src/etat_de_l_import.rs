@@ -791,7 +791,10 @@ impl io::Read for FluxControle<'_> {
 /// jamais son texte : celui que la source sur fichiers donne à une lecture refusée, que
 /// `ne_se_lit_pas` reprend à l'inspection comme au versement (question 38). Absent, « Le fichier
 /// à verser est absent. » ; refusé par le système, « Le fichier à verser est refusé par le
-/// système. » ; tout autre genre, « Le fichier à verser, le disque l'a refusé. ».
+/// système. » ; tout autre genre, « Le fichier à verser, le disque l'a refusé. ». Le constat de la
+/// source a cinq genres (`stockage::Erreur::FichierAVerser`), la fonction trois : une lecture ne
+/// donne jamais `StorageFull`, et `InvalidData`, que le stockage pose sur un fichier qu'il a écrit
+/// puis relu, s'y dit comme tout autre genre.
 pub(crate) fn constat_de_la_lecture(genre: io::ErrorKind) -> &'static str {
     match genre {
         io::ErrorKind::NotFound => "Le fichier à verser est absent.",

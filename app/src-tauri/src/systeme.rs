@@ -1,6 +1,7 @@
 //! Le système : l'heure, l'aléa, le dossier de l'application et la place libre du disque, les
 //! seuls que l'établi lit ; le dossier choisi, admis s'il n'est pas celui de l'application ; et le
 //! genre d'une erreur du système, que les messages de l'établi disent, jamais son texte.
+//! Une exception : l'export du cahier recopie encore le texte de son erreur (`exporter_cahier`).
 
 use std::fs;
 use std::io;
@@ -118,6 +119,7 @@ const DANS_PUPITRE: &str =
 /// Le genre d'une erreur du système, que disent les messages de l'établi, jamais son texte, comme
 /// le constat du disque du stockage : « absent » (`NotFound`), « refusé par le système »
 /// (`PermissionDenied`), « refusé par le disque » pour tout autre genre.
+/// Une exception : l'export du cahier recopie encore le texte de son erreur (`exporter_cahier`).
 pub fn genre_de_l_erreur(genre: io::ErrorKind) -> &'static str {
     match genre {
         io::ErrorKind::NotFound => "absent",

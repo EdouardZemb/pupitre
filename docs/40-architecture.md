@@ -548,7 +548,7 @@ la frontière.
   ci-dessous, et dont la captation est rangée ; un fonds en lecture seule les sert encore.
   Le reste rend 404 : une empreinte inconnue, un MIDI versé seul ou d'un stem, un texte
   versé, un manifeste, un rapport d'import, un fichier illisible, qui n'a pas de format, une
-  prise `caf` ou `wma`, versée mais non servie (R3).
+  prise `caf` ou `wma`, versée mais non servie.
 - Ses réponses suivent les règles du noyau (`noyau::donnees::protocole`). `GET` et `HEAD`
   seuls, sinon 405 et `Allow: GET, HEAD`. Sans en-tête `Range`, ou d'une autre unité que
   `bytes`, 200 et le fichier entier s'il tient en 1 048 576 octets, sinon 206 et ses

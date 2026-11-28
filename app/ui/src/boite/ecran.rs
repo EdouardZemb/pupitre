@@ -1064,8 +1064,10 @@ impl Ecran {
     /// La réponse `issue` de l'unité `unite` : notée dans la conduite (`Conduite::noter`), et son
     /// avancée dite, s'il y en a une à dire. Au bandeau ne passent qu'un refus, comme celui d'un
     /// geste (`apres_un_geste(Err)`), et un avertissement, qui s'ajoute sans vider ceux des unités
-    /// d'avant (`ajouter_un_avertissement` ; I29, balayage Q5) ; une réponse sans avertissement n'y
-    /// touche pas. La boîte ne se relit que sur le oui de `relire_apres` : à la clôture acceptée.
+    /// d'avant, s'il n'y est pas déjà (`ajouter_un_avertissement` ; I29, balayage Q5) ; une réponse
+    /// sans avertissement n'y touche pas. Ici, la boîte ne se relit que sur le oui de
+    /// `relire_apres` : à la clôture acceptée. L'autre relecture d'une conduite, à l'arrêt de celle
+    /// qui a versé sans clore, `conduire` la fait, sur le oui de `Conduite::relire_a_l_arret`.
     fn apres_une_unite(self, unite: &Unite, issue: Result<Option<String>, Refus>) {
         let boite = self.boite;
         boite.conduite.update(|conduite| {
