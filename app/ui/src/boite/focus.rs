@@ -476,4 +476,35 @@ mod tests {
         en_vol.set_value(false);
         assert!(prendre(en_vol));
     }
+
+    #[test]
+    fn apres_un_geste_d_une_ligne_le_focus_y_reste() {
+        // « Garder » fait : le type est gardé, et « Garder » ne s'offre plus ; le focus va à la
+        // liste « Choisir le type », qui le suit dans la ligne du stem.
+        assert_eq!(
+            focus_apres_le_geste(GesteDUneLigne::Garder, true),
+            Some(ControleDUneLigne::ChoisirLeType)
+        );
+        // Refusé, « Garder » reste offert, et garde le focus.
+        assert_eq!(focus_apres_le_geste(GesteDUneLigne::Garder, false), None);
+        // « Choisir ce type » reste offert, fait ou non : il garde le focus.
+        assert_eq!(
+            focus_apres_le_geste(GesteDUneLigne::ChoisirCeType, true),
+            None
+        );
+        assert_eq!(
+            focus_apres_le_geste(GesteDUneLigne::ChoisirCeType, false),
+            None
+        );
+        // « Déclarer cette origine » fait : le choix d'origine se cache, et le focus va à
+        // « Déclarer l'origine… », qui l'ouvrait. Refusé, le choix reste ouvert, et le focus aussi.
+        assert_eq!(
+            focus_apres_le_geste(GesteDUneLigne::DeclarerCetteOrigine, true),
+            Some(ControleDUneLigne::DeclarerLOrigine)
+        );
+        assert_eq!(
+            focus_apres_le_geste(GesteDUneLigne::DeclarerCetteOrigine, false),
+            None
+        );
+    }
 }

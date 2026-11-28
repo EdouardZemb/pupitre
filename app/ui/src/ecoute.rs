@@ -351,6 +351,7 @@ mod tests {
     const EMPREINTE: &str = "3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a";
     const STEM: &str = "5c1e5c1e5c1e5c1e5c1e5c1e5c1e5c1e5c1e5c1e5c1e5c1e5c1e5c1e5c1e5c1e";
     const MIDI: &str = "b07db07db07db07db07db07db07db07db07db07db07db07db07db07db07db07d";
+    const AUTRE: &str = "e4d2e4d2e4d2e4d2e4d2e4d2e4d2e4d2e4d2e4d2e4d2e4d2e4d2e4d2e4d2e4d2";
 
     /// Aucun fait : ceux d'un fichier illisible, son format compris.
     fn sans_fait() -> FaitsDUneCaptation {
@@ -872,5 +873,68 @@ mod tests {
         // Sans nom, ni identifiant ni empreinte : « cette prise », « ce stem » (question 26).
         assert_eq!(nom_de_l_ecoute(&[], "cette prise"), "Écouter cette prise");
         assert_eq!(nom_de_l_ecoute(&[], "ce stem"), "Écouter ce stem");
+    }
+
+    #[test]
+    fn une_captation_garde_sa_cle_quand_son_idee_se_relit() {
+        // Une prise sans origine, puis la même, relue après « Déclarer cette origine » : sa clé est
+        // son empreinte, la même d'une lecture de l'idée à l'autre. Le volet garde sa ligne
+        // montée, son écoute, et le focus qu'elle porte.
+        let avant = captation(
+            Sorte::Prise,
+            wav(),
+            &["Démo 1.wav"],
+            OrigineDeclaree::Aucune,
+        );
+        let apres = CaptationVue {
+            origine: OrigineDeclaree::Main,
+            ..avant.clone()
+        };
+        assert_eq!(cle_d_une_captation(&avant), EMPREINTE);
+        assert_eq!(cle_d_une_captation(&apres), cle_d_une_captation(&avant));
+        // Une autre captation de l'idée a une autre clé.
+        let mut paroles = captation(
+            Sorte::TexteVerse,
+            format("chordpro"),
+            &["Paroles/Pont.cho"],
+            OrigineDeclaree::Aucune,
+        );
+        paroles.captation.empreinte = AUTRE.to_string();
+        assert_ne!(cle_d_une_captation(&paroles), cle_d_une_captation(&avant));
+        // La ligne relit sa captation par sa clé : la vue d'après, son origine comprise ; aucune,
+        // si l'idée relue ne la porte plus.
+        let relues = [paroles.clone(), apres.clone()];
+        assert_eq!(captation_relue(&relues, EMPREINTE), Some(apres));
+        assert_eq!(captation_relue(&[paroles], EMPREINTE), None);
+    }
+
+    #[test]
+    fn un_stem_garde_sa_cle_quand_son_type_change() {
+        // « Garder », puis « Choisir ce type » : le type change, la clé du stem reste son
+        // empreinte.
+        let propose = voix();
+        let garde = StemVu {
+            type_de_stem: TypeVu::Garde(TypeDeStem::Voix),
+            ..voix()
+        };
+        let choisi = StemVu {
+            type_de_stem: TypeVu::Choisi(TypeDeStem::Choeurs),
+            ..voix()
+        };
+        assert_eq!(cle_d_un_stem(&propose), STEM);
+        assert_eq!(cle_d_un_stem(&garde), STEM);
+        assert_eq!(cle_d_un_stem(&choisi), STEM);
+        // Un autre stem de la prise a une autre clé.
+        let basse = StemVu {
+            empreinte: AUTRE.to_string(),
+            noms: textes(&["Jeu A/basse.wav"]),
+            midi: None,
+            ..voix()
+        };
+        assert_ne!(cle_d_un_stem(&basse), cle_d_un_stem(&propose));
+        // Le stem se relit par sa clé : son type d'après ; aucun, s'il n'est plus dans la prise.
+        let relus = [basse.clone(), choisi.clone()];
+        assert_eq!(stem_relu(&relus, STEM), Some(choisi));
+        assert_eq!(stem_relu(&[basse], STEM), None);
     }
 }
