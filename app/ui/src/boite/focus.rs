@@ -3,7 +3,8 @@
 //! volet de l'import a ses deux cibles : son titre, qui prend le focus à l'ouverture, et le bouton
 //! « Importer un dossier… », qui le reprend à la fermeture (`Cible::TitreDeLImport`,
 //! `Cible::BoutonDeLImport`). Elle dit aussi ce que le volet offre au clavier, « Rétablir » et
-//! « Retirer », et le drapeau du geste en vol.
+//! « Retirer », le drapeau du geste en vol, et où va le focus après le geste d'une ligne du volet
+//! de l'idée, un stem ou une captation.
 
 use commandes::LigneDeLaBoite;
 use leptos::prelude::*;
@@ -145,6 +146,38 @@ pub(super) fn ce_que_le_volet_offre(retiree: bool) -> Offerts {
             trier: true,
             dernier: "Retirer",
         }
+    }
+}
+
+/// Un geste d'une ligne du volet de l'idée : « Garder » et « Choisir ce type », d'un stem ;
+/// « Déclarer cette origine », d'une captation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum GesteDUneLigne {
+    Garder,
+    ChoisirCeType,
+    DeclarerCetteOrigine,
+}
+
+/// Le contrôle d'une ligne du volet de l'idée qui reprend le focus après un geste : la liste
+/// « Choisir le type » d'un stem, « Déclarer l'origine… » d'une captation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ControleDUneLigne {
+    ChoisirLeType,
+    DeclarerLOrigine,
+}
+
+/// Où va le focus après le geste `geste`, fait ou non (`fait`) : `None`, il reste sur le contrôle
+/// du geste, qui reste monté, la ligne gardant le sien quand l'idée se relit ; sinon au contrôle
+/// qui le remplace dans la même ligne, avant que le sien ne disparaisse. « Garder » fait, le type
+/// est gardé et « Garder » ne s'offre plus : le focus va à la liste « Choisir le type », qui le
+/// suit. « Déclarer cette origine » fait, le choix d'origine se cache : le focus va à « Déclarer
+/// l'origine… », qui l'ouvrait. Un geste refusé ne change rien, et « Choisir ce type » reste
+/// offert, fait ou non.
+pub(super) fn focus_apres_le_geste(geste: GesteDUneLigne, fait: bool) -> Option<ControleDUneLigne> {
+    match (geste, fait) {
+        (GesteDUneLigne::Garder, true) => Some(ControleDUneLigne::ChoisirLeType),
+        (GesteDUneLigne::DeclarerCetteOrigine, true) => Some(ControleDUneLigne::DeclarerLOrigine),
+        (GesteDUneLigne::ChoisirCeType, _) | (_, false) => None,
     }
 }
 

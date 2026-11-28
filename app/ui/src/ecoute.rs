@@ -339,6 +339,33 @@ pub(crate) fn nom_de_l_ecoute(noms: &[String], sans_nom: &str) -> String {
     }
 }
 
+/// La clé d'une captation dans le volet de l'idée : son empreinte, rien de ce qu'un geste change
+/// (son origine, le type d'un stem). Quand l'idée se relit, la captation garde sa ligne montée,
+/// son écoute et son texte lu, et le focus qu'elle porte y reste.
+pub(crate) fn cle_d_une_captation(vue: &CaptationVue) -> String {
+    vue.captation.empreinte.clone()
+}
+
+/// La clé d'un stem dans sa prise : son empreinte, et non son type, que « Garder » et « Choisir
+/// ce type » changent.
+pub(crate) fn cle_d_un_stem(stem: &StemVu) -> String {
+    stem.empreinte.clone()
+}
+
+/// La captation de clé `cle` (`cle_d_une_captation`) parmi les captations `vues` de l'idée
+/// relue : sa vue d'après la lecture, son origine comprise ; `None` si l'idée ne la porte plus.
+pub(crate) fn captation_relue(vues: &[CaptationVue], cle: &str) -> Option<CaptationVue> {
+    vues.iter()
+        .find(|vue| vue.captation.empreinte == cle)
+        .cloned()
+}
+
+/// Le stem de clé `cle` (`cle_d_un_stem`) parmi les stems `stems` de sa prise relue : sa vue
+/// d'après la lecture, son type compris ; `None` s'il n'est plus dans la prise.
+pub(crate) fn stem_relu(stems: &[StemVu], cle: &str) -> Option<StemVu> {
+    stems.iter().find(|stem| stem.empreinte == cle).cloned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

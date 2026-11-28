@@ -1055,11 +1055,18 @@ impl Ecran {
     }
 
     /// « Garder » ou « Choisir ce type », sur un stem : le choix `choix` du type du stem `stem` de
-    /// la prise `prise` (question 18), comme un geste (`faire`) ; l'idée relue montre le type gardé
-    /// ou choisi.
-    pub(super) fn choisir_le_type(self, prise: String, stem: String, choix: ChoixDuType) {
+    /// la prise `prise` (question 18), comme un geste (`faire`) : son issue au bandeau, puis
+    /// `apres`, qui reçoit vrai si le geste est fait, puis la relecture de l'idée, qui montre le
+    /// type gardé ou choisi.
+    pub(super) fn choisir_le_type(
+        self,
+        prise: String,
+        stem: String,
+        choix: ChoixDuType,
+        apres: impl FnOnce(bool) + 'static,
+    ) {
         let commande = argument(&ChoisirLeType { prise, stem, choix });
-        self.faire(CHOISIR_LE_TYPE_D_UN_STEM, commande, |_| {});
+        self.faire(CHOISIR_LE_TYPE_D_UN_STEM, commande, apres);
     }
 
     /// « Lire le texte » : le texte versé `captation`, lu par `lire_un_texte_verse`, se pose dans
