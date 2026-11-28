@@ -455,6 +455,41 @@ mod tests {
     }
 
     #[test]
+    fn un_avertissement_ne_se_repete_pas_dans_le_message() {
+        // Un avertissement du stockage, répété à chaque écriture d'un import : il ne se dit qu'une
+        // fois.
+        let premier = "Un avertissement inventé.";
+        let second = "Un second avertissement inventé.";
+        let mut bandeau = Bandeau::default();
+        bandeau.ajouter_un_avertissement(premier.to_string());
+        bandeau.ajouter_un_avertissement(premier.to_string());
+        assert_eq!(
+            bandeau.emplacements()[Source::Avertissement.rang()],
+            emplacement(Source::Avertissement, &[premier])
+        );
+        // Deux avertissements différents : les deux, dans leur ordre d'arrivée ; le premier, qui
+        // revient, ne se redit pas.
+        bandeau.ajouter_un_avertissement(second.to_string());
+        bandeau.ajouter_un_avertissement(premier.to_string());
+        assert_eq!(
+            bandeau.messages(),
+            vec![message(
+                Source::Avertissement,
+                "Un avertissement inventé. Un second avertissement inventé.",
+                true
+            )]
+        );
+        // Déjà dans le message par l'issue d'un geste, comme celui de l'ouverture d'un import, il
+        // ne s'ajoute pas non plus.
+        bandeau.apres_un_geste(&Ok(Some(premier.to_string())));
+        bandeau.ajouter_un_avertissement(premier.to_string());
+        assert_eq!(
+            bandeau.emplacements()[Source::Avertissement.rang()],
+            emplacement(Source::Avertissement, &[premier])
+        );
+    }
+
+    #[test]
     fn un_etat_ne_se_ferme_pas() {
         let illisible = "Un fichier du fonds est altéré : le fonds se lit sans écrire.";
         let mut bandeau = Bandeau::default();

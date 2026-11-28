@@ -526,6 +526,13 @@ mod tests {
         conduite.noter(&unite, true);
         assert_eq!(conduite.suivante(), None);
         assert!(menee_de_bout_en_bout(&mut conduite).is_empty());
+        // Le volet le dit, et dit comment finir l'import, « Verser » ne s'offrant plus : la règle
+        // de l'avertissement que l'état du fonds pousse (`IMPORT_RESTE_OUVERT`, aux services).
+        assert_eq!(
+            IMPORT_ARRETE,
+            "L'import s'est arrêté ; il reste ouvert : rechoisir son dossier le reprend, s'il a \
+             déjà versé un fichier sous son nom ; sinon, le prochain import le clôt."
+        );
     }
 
     #[test]
@@ -630,6 +637,50 @@ mod tests {
         assert_eq!(
             declarations_choisies(&choisis),
             Ok(vec![declaration("Atelier", false, generee(illisible))])
+        );
+    }
+
+    #[test]
+    fn un_nom_de_generateur_part_sans_ses_blancs_autour() {
+        // « Atelier inventé » et « Atelier inventé  » : un seul générateur, puisque les blancs de
+        // tête et de fin s'ôtent avant l'envoi, à l'import comme après lui.
+        let generee_tapee = |nom: &str| ChoixDOrigine::Generee(nom.to_string());
+        for tape in [
+            "Atelier inventé  ",
+            "  Atelier inventé",
+            "\tAtelier inventé \u{a0}",
+        ] {
+            assert_eq!(
+                origine_a_declarer(&generee_tapee(tape)),
+                Ok(generee("Atelier inventé")),
+                "« {tape} »"
+            );
+        }
+        let choisis = [
+            (
+                "Atelier".to_string(),
+                choix(false, generee_tapee("Atelier inventé  ")),
+            ),
+            (
+                "Jeu B".to_string(),
+                choix(true, generee_tapee(" Atelier inventé")),
+            ),
+        ];
+        assert_eq!(
+            declarations_choisies(&choisis),
+            Ok(vec![
+                declaration("Atelier", false, generee("Atelier inventé")),
+                declaration("Jeu B", true, generee("Atelier inventé")),
+            ])
+        );
+        // Les blancs du milieu restent, et un nom fait de blancs reste refusé.
+        assert_eq!(
+            origine_a_declarer(&generee_tapee(" Atelier  inventé ")),
+            Ok(generee("Atelier  inventé"))
+        );
+        assert_eq!(
+            origine_a_declarer(&generee_tapee(" \u{a0}\t")),
+            Err("Le nom du générateur est vide.")
         );
     }
 
