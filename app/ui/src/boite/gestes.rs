@@ -108,6 +108,59 @@ pub(super) fn commandes_de_regroupement(
         .collect()
 }
 
+/// L'issue d'un regroupement : chaque `Regrouper` fait, sans refus ; ou un refus, qui l'a arrêté
+/// après les captations déjà regroupées `faites`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum IssueDuRegroupement {
+    SansRefus,
+    Refuse { faites: Vec<Captation> },
+}
+
+/// Ce que deviennent les choix `choisies` après un regroupement d'issue `issue` : sans refus, ils
+/// se vident tous, celles que la cible portait déjà comprises, qu'aucun autre volet n'offre plus
+/// de sortir de l'idée assemblée ; après un refus, seules restent celles qui n'ont pas été
+/// regroupées, dans l'ordre du choix.
+pub(super) fn choix_apres_le_regroupement(
+    choisies: &[(Captation, i64)],
+    issue: &IssueDuRegroupement,
+) -> Vec<(Captation, i64)> {
+    match issue {
+        IssueDuRegroupement::SansRefus => Vec::new(),
+        IssueDuRegroupement::Refuse { faites } => choix_apres_un_retrait(choisies, faites),
+    }
+}
+
+/// Ce que deviennent les choix `choisies` au retrait d'une idée qui porte `captations_de_l_idee` :
+/// ses captations les quittent, et elles seules, comme l'idée quitte les lignes cochées ; le noyau
+/// refuserait de regrouper une captation d'une idée retirée, et sa case, qu'une idée retirée
+/// n'offre pas, ne se décocherait plus.
+pub(super) fn choix_apres_un_retrait(
+    choisies: &[(Captation, i64)],
+    captations_de_l_idee: &[Captation],
+) -> Vec<(Captation, i64)> {
+    choisies
+        .iter()
+        .filter(|(captation, _)| !captations_de_l_idee.contains(captation))
+        .cloned()
+        .collect()
+}
+
+/// Ce que deviennent les choix `choisies` quand l'idée du volet se relit, `retiree` si elle l'est,
+/// portant `captations` : retirée, par un « Annuler » qui défait son rétablissement comme par toute
+/// autre voie, ses captations quittent les choix, comme à son retrait (`choix_apres_un_retrait`) ;
+/// sinon, rien ne change.
+pub(super) fn choix_a_la_relecture(
+    choisies: &[(Captation, i64)],
+    retiree: bool,
+    captations: &[Captation],
+) -> Vec<(Captation, i64)> {
+    if retiree {
+        choix_apres_un_retrait(choisies, captations)
+    } else {
+        choisies.to_vec()
+    }
+}
+
 /// Une frappe d'`Entrée` envoie le champ, la première seulement : tenue, la touche se répète sans
 /// rien renvoyer, comme `Ctrl+Z` (R13) ; pendant une composition, elle la valide et n'envoie rien.
 pub(super) fn envoi_au_clavier(touche: &str, tenue: bool, en_composition: bool) -> bool {

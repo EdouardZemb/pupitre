@@ -135,8 +135,9 @@ pub(crate) struct EtatDeLaBoite {
     pub(super) cochees: RwSignal<Vec<(String, i64)>>,
     /// Les captations choisies par « À regrouper », dans l'ordre du choix : chaque captation
     /// choisie, et la naissance de l'idée qu'elle quitte, qui la date dans le message du
-    /// regroupement (question 3). Elles restent choisies d'un volet à l'autre, jusqu'à leur
-    /// regroupement.
+    /// regroupement (question 3). Elles restent choisies d'un volet à l'autre, jusqu'à un
+    /// regroupement, au retrait de leur idée ou à « Vider les choix »
+    /// (`choix_apres_le_regroupement`, `choix_apres_un_retrait`, `choix_a_la_relecture`).
     pub(super) a_regrouper: RwSignal<Vec<(Captation, i64)>>,
     pub(super) volet: RwSignal<Volet>,
     pub(super) idee: RwSignal<Option<IdeeOuverte>>,

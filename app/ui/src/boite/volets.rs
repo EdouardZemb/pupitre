@@ -29,9 +29,9 @@ use super::focus::{
 };
 use super::gestes::{a_regrouper_dans, envoi_au_clavier};
 use super::textes::{
-    ANNULER_LE_DERNIER_REGROUPEMENT, CASE_VIDE, cle_de_la_ligne, date_locale, entete_du_journal,
-    etat_de_l_idee, etiquettes_de_la_ligne, libelle_du_regroupement, ligne_du_journal,
-    texte_de_la_ligne, texte_ou_tiret,
+    ANNULER_LE_DERNIER_REGROUPEMENT, CASE_VIDE, VIDER_LES_CHOIX, cle_de_la_ligne, date_locale,
+    entete_du_journal, etat_de_l_idee, etiquettes_de_la_ligne, libelle_du_regroupement,
+    ligne_du_journal, texte_de_la_ligne, texte_ou_tiret,
 };
 
 /// Une idée retirée, de rang `index` dans la fenêtre lue : sa date, son texte ou le nom de son
@@ -561,7 +561,8 @@ fn captation_du_volet(ecran: Ecran, trier: Signal<bool>, vue: CaptationVue) -> i
 /// avec « Ôter », « Étiquette » et « Poser l'étiquette », ses liens, chacun avec « Délier », ses
 /// captations, une ligne chacune (`captation_du_volet`) ; s'il y a des captations choisies
 /// qu'elle ne porte pas encore, « Regrouper ici (N) » (`regrouper_ici`), et dessous,
-/// `ANNULER_LE_DERNIER_REGROUPEMENT`, qui le décrit (R21 ; V10) ; et « Retirer », ou « Rétablir »
+/// `ANNULER_LE_DERNIER_REGROUPEMENT`, qui le décrit (R21 ; V10) ; s'il y a des captations
+/// choisies, « Vider les choix » (`vider_les_choix`) ; et « Retirer », ou « Rétablir »
 /// pour une idée retirée. Les champs et leurs boutons restent montés quand l'idée se relit, une
 /// captation et ses stems aussi, par leur clé (`cle_d_une_captation`) : le focus qu'ils portent y
 /// reste.
@@ -624,6 +625,9 @@ pub(super) fn VoletDeLIdee(ecran: Ecran) -> impl IntoView {
         })
     };
     let regrouper_offert = move || trier() && a_regrouper_ici() > 0;
+    // « Vider les choix » paraît dès qu'une captation est choisie, d'une idée qui n'est pas
+    // retirée, même quand l'idée du volet les porte toutes.
+    let vider_offert = move || trier() && boite.a_regrouper.with(|choisies| !choisies.is_empty());
     let poser_au_clavier = move |ev: leptos::ev::KeyboardEvent| {
         if envoi_au_clavier(&ev.key(), ev.repeat(), ev.is_composing()) {
             ev.prevent_default();
@@ -745,17 +749,24 @@ pub(super) fn VoletDeLIdee(ecran: Ecran) -> impl IntoView {
                     }
                 />
             </ul>
-            <Show when=regrouper_offert>
+            <Show when=vider_offert>
                 <div>
-                    <button
-                        type="button"
-                        aria-describedby="annuler-le-dernier-regroupement"
-                        on:click=move |_| ecran.regrouper_ici()
-                    >
-                        {move || libelle_du_regroupement(a_regrouper_ici())}
+                    <Show when=regrouper_offert>
+                        <button
+                            type="button"
+                            aria-describedby="annuler-le-dernier-regroupement"
+                            on:click=move |_| ecran.regrouper_ici()
+                        >
+                            {move || libelle_du_regroupement(a_regrouper_ici())}
+                        </button>
+                    </Show>
+                    <button type="button" on:click=move |_| ecran.vider_les_choix()>
+                        {VIDER_LES_CHOIX}
                     </button>
                 </div>
-                <p id="annuler-le-dernier-regroupement">{ANNULER_LE_DERNIER_REGROUPEMENT}</p>
+                <Show when=regrouper_offert>
+                    <p id="annuler-le-dernier-regroupement">{ANNULER_LE_DERNIER_REGROUPEMENT}</p>
+                </Show>
             </Show>
             <div>
                 <button type="button" on:click=move |_| ecran.retirer_ou_retablir()>

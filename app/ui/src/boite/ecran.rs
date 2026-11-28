@@ -39,7 +39,10 @@ use super::fenetre::{
 use super::focus::{
     Actif, Cible, Commande, Defilement, Gardee, Liste, actif, prendre, rendre_le_focus_perdu,
 };
-use super::gestes::{argument, commandes_de_regroupement, deliaison, relier_les_cochees};
+use super::gestes::{
+    IssueDuRegroupement, argument, choix_a_la_relecture, choix_apres_le_regroupement,
+    choix_apres_un_retrait, commandes_de_regroupement, deliaison, relier_les_cochees,
+};
 use super::requetes::{
     GesteDeRequete, commande_de_la_boite, enregistrer_possible, requete_en_cours,
 };
@@ -118,9 +121,10 @@ async fn lire_le_journal(etat: Etat, boite: EtatDeLaBoite, fenetre: Fenetre) {
 /// bandeau ; une idée liée qui ne se lit pas se nomme `CASE_VIDE`, qui le dit déjà, et son refus
 /// ne va pas au bandeau. La lecture finie, si l'idée est encore celle du volet et que nulle
 /// lecture plus récente ne l'a devancée, elle devient l'idée du volet ; le champ « Texte
-/// complété » part de son texte, s'il n'est pas déjà parti d'elle. L'idée posée, si le contrôle
-/// qui avait le focus a disparu (un geste de tri, l'idée devenue retirée), le focus va au titre
-/// du volet.
+/// complété » part de son texte, s'il n'est pas déjà parti d'elle. Relue retirée, par un
+/// « Annuler » comme par toute autre voie, ses captations quittent les choix à regrouper
+/// (`choix_a_la_relecture`). L'idée posée, si le contrôle qui avait le focus a disparu (un geste
+/// de tri, l'idée devenue retirée), le focus va au titre du volet.
 async fn lire_l_idee(etat: Etat, boite: EtatDeLaBoite, focus: RwSignal<Option<Cible>>, id: String) {
     boite
         .lectures_de_l_idee
@@ -163,6 +167,15 @@ async fn lire_l_idee(etat: Etat, boite: EtatDeLaBoite, focus: RwSignal<Option<Ci
     {
         boite.brouillon.set(vue.texte.clone().unwrap_or_default());
         boite.brouillon_de.set_value(Some(id));
+    }
+    let choix = boite.a_regrouper.with_untracked(|choisies| {
+        choix_a_la_relecture(choisies, vue.retiree.is_some(), &vue.captations)
+    });
+    if boite
+        .a_regrouper
+        .with_untracked(|choisies| *choisies != choix)
+    {
+        boite.a_regrouper.set(choix);
     }
     boite.idee.set(Some(IdeeOuverte { vue, liens }));
     leptos::task::tick().await;
@@ -745,11 +758,12 @@ impl Ecran {
     /// chacun daté au décalage local des naissances qu'il nomme. Ils partent un à la fois, chaque
     /// réponse attendue avant le suivant, sans minuterie (I18). La première issue va au bandeau
     /// comme celle d'un geste ; l'avertissement d'une suivante s'y ajoute, sans vider ceux
-    /// d'avant ; un refus y va, et arrête le regroupement. Chaque captation regroupée quitte les
-    /// choix : après un succès, il n'en reste aucune, et « Regrouper ici » se cache ; si le focus
-    /// était sur lui, il va au titre du volet. Puis la boîte se relit, une fois, à la fin
-    /// (`relire`). Le drapeau des gestes pris, une seconde activation s'ignore jusqu'à la fin de la
-    /// relecture.
+    /// d'avant ; un refus y va, et arrête le regroupement. Puis les choix suivent son issue
+    /// (`choix_apres_le_regroupement`) : sans refus, ils se vident tous, celles que la cible
+    /// portait déjà comprises, et « Regrouper ici » se cache ; après un refus, seules restent les
+    /// captations non regroupées. Si le focus était sur un bouton caché, il va au titre du volet.
+    /// Puis la boîte se relit, une fois, à la fin (`relire`). Le drapeau des gestes pris, une
+    /// seconde activation s'ignore jusqu'à la fin de la relecture.
     pub(super) fn regrouper_ici(self) {
         let Some(cible) = self.idee_du_volet() else {
             return;
@@ -778,6 +792,8 @@ impl Ecran {
         let (etat, boite, focus) = (self.etat, self.boite, self.focus);
         leptos::task::spawn_local(async move {
             let mut premiere = true;
+            let mut faites = Vec::new();
+            let mut refuse = false;
             for commande in commandes {
                 let issue = natif::invoquer::<Faite>(REGROUPER, argument(&commande))
                     .await
@@ -792,12 +808,19 @@ impl Ecran {
                 }
                 premiere = false;
                 if !fait {
+                    refuse = true;
                     break;
                 }
-                boite
-                    .a_regrouper
-                    .update(|choisies| choisies.retain(|(c, _)| *c != commande.captation));
+                faites.push(commande.captation);
             }
+            let issue = if refuse {
+                IssueDuRegroupement::Refuse { faites }
+            } else {
+                IssueDuRegroupement::SansRefus
+            };
+            boite.a_regrouper.update(|choisies| {
+                *choisies = choix_apres_le_regroupement(choisies, &issue);
+            });
             leptos::task::tick().await;
             if actif() == Actif::Absent {
                 focus.set(Some(Cible::TitreDeLIdee));
@@ -808,11 +831,18 @@ impl Ecran {
     }
 
     /// Retire l'idée du volet, ou la rétablit si elle est retirée. Retirée, elle quitte les lignes
-    /// cochées, le volet se ferme, et le focus va à la liste.
+    /// cochées, ses captations quittent les choix à regrouper (`choix_apres_un_retrait`), le volet
+    /// se ferme, et le focus va à la liste.
     pub(super) fn retirer_ou_retablir(self) {
         let Some(idee) = self.idee_du_volet() else {
             return;
         };
+        let captations_de_l_idee = self.boite.idee.with_untracked(|lue| {
+            lue.as_ref()
+                .filter(|lue| lue.vue.idee == idee)
+                .map(|lue| lue.vue.captations.clone())
+                .unwrap_or_default()
+        });
         let retiree = self
             .boite
             .idee
@@ -831,8 +861,26 @@ impl Ecran {
                 boite
                     .cochees
                     .update(|cochees| cochees.retain(|(c, _)| *c != idee));
+                boite.a_regrouper.update(|choisies| {
+                    *choisies = choix_apres_un_retrait(choisies, &captations_de_l_idee);
+                });
                 boite.volet.set(Volet::Aucun);
                 focus.set(Some(Cible::Liste));
+            }
+        });
+    }
+
+    /// Vide les choix à regrouper, sans rien envoyer au fonds : le recours quand une captation
+    /// choisie ne peut plus se regrouper, son idée retirée hors du volet, par un « Annuler » qui
+    /// défait son rétablissement, ou autrement. « Vider les choix » se cache ; si le focus était
+    /// sur lui, il va au titre du volet.
+    pub(super) fn vider_les_choix(self) {
+        self.boite.a_regrouper.set(Vec::new());
+        let focus = self.focus;
+        leptos::task::spawn_local(async move {
+            leptos::task::tick().await;
+            if actif() == Actif::Absent {
+                focus.set(Some(Cible::TitreDeLIdee));
             }
         });
     }

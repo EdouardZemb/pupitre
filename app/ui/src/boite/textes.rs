@@ -47,6 +47,11 @@ pub(super) fn libelle_d_annulation(a_annuler: Option<&str>) -> String {
 pub(super) const ANNULER_LE_DERNIER_REGROUPEMENT: &str =
     "Annuler ne défait que le dernier regroupement : celui de la dernière captation.";
 
+/// Le bouton qui vide les choix à regrouper, sans rien envoyer au fonds, à côté de « Regrouper ici
+/// (N) » : il paraît dès qu'une captation est choisie, dans le volet d'une idée qui n'est pas
+/// retirée.
+pub(super) const VIDER_LES_CHOIX: &str = "Vider les choix";
+
 /// « Regrouper ici (N) », N le nombre des captations choisies que l'idée du volet ne porte pas
 /// encore (question 3).
 pub(super) fn libelle_du_regroupement(nombre: usize) -> String {
@@ -461,6 +466,13 @@ mod tests {
             libelle_d_annulation(Some(dernier)),
             format!("Annuler : {dernier}")
         );
+    }
+
+    #[test]
+    fn vider_les_choix_se_dit() {
+        // Le recours d'une captation choisie qui ne peut plus se regrouper, son idée retirée hors
+        // du volet : le bouton dit son geste, sans nombre.
+        assert_eq!(VIDER_LES_CHOIX, "Vider les choix");
     }
 
     #[test]
