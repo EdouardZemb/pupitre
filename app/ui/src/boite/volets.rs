@@ -1,13 +1,19 @@
-//! Les volets, à droite de la liste : l'idée choisie, les idées retirées et le journal du
-//! fonds.
+//! Les volets, à droite de la liste : l'idée choisie, les idées retirées, le journal du fonds et
+//! l'import d'un dossier.
 
-use commandes::LigneDeLaBoite;
+use commandes::{DossierInspecte, LigneDeLaBoite};
 use leptos::html;
 use leptos::prelude::*;
 
+use crate::import::{
+    ChoixDOrigine, IMPORT_ARRETE, IMPORT_OUVERT_AILLEURS, IMPORT_REPRIS, fichiers_par_nature,
+    ligne_d_une_declaration_reprise, lignes_d_un_dossier, lignes_du_rapport, nom_du_dossier,
+    place_a_verser,
+};
 use crate::natif;
 
 use super::ecran::Ecran;
+use super::etat::EtatDeLaBoite;
 use super::fenetre::Etalon;
 use super::focus::{Commande, Liste, ce_que_le_volet_offre, focus_de_la_ligne};
 use super::gestes::envoi_au_clavier;
@@ -422,6 +428,407 @@ pub(super) fn VoletDuJournal(ecran: Ecran) -> impl IntoView {
                     </div>
                 </div>
             </div>
+        </aside>
+    }
+}
+
+/// Une origine qu'offre un groupe radio du volet de l'import, sans le nom d'un générateur.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sorte {
+    Aucune,
+    Main,
+    Generee,
+}
+
+/// Les origines offertes avant l'import : aucune, de la main de Sacha, ou générée.
+const AVANT_L_IMPORT: [Sorte; 3] = [Sorte::Aucune, Sorte::Main, Sorte::Generee];
+
+/// Les origines offertes après l'import, où une origine déclarée ne se retire pas.
+const APRES_L_IMPORT: [Sorte; 2] = [Sorte::Main, Sorte::Generee];
+
+impl Sorte {
+    /// La sorte de l'origine choisie `origine`.
+    fn de(origine: &ChoixDOrigine) -> Self {
+        match origine {
+            ChoixDOrigine::Aucune => Sorte::Aucune,
+            ChoixDOrigine::Main => Sorte::Main,
+            ChoixDOrigine::Generee(_) => Sorte::Generee,
+        }
+    }
+
+    /// Le libellé de son bouton radio.
+    fn libelle(self) -> &'static str {
+        match self {
+            Sorte::Aucune => "Aucune origine",
+            Sorte::Main => "De la main de Sacha",
+            Sorte::Generee => "Générée par",
+        }
+    }
+
+    /// L'origine qu'elle choisit, `nom` le nom tapé pour « Générée par ».
+    fn origine(self, nom: &str) -> ChoixDOrigine {
+        match self {
+            Sorte::Aucune => ChoixDOrigine::Aucune,
+            Sorte::Main => ChoixDOrigine::Main,
+            Sorte::Generee => ChoixDOrigine::Generee(nom.to_string()),
+        }
+    }
+}
+
+/// Le groupe d'origine du dossier de rang `rang` : un bouton radio par sorte de `sortes`, du groupe
+/// `origine-<rang>`, chacun coché si l'origine choisie est de sa sorte ; puis le champ « Nom du
+/// générateur », dont la liste offre les générateurs du fonds. Taper un nom choisit « Générée
+/// par » ; une autre origine choisie garde le nom tapé.
+fn origine_du_dossier(
+    boite: EtatDeLaBoite,
+    rang: usize,
+    sortes: &'static [Sorte],
+) -> impl IntoView {
+    let groupe = format!("origine-{rang}");
+    let boutons = sortes
+        .iter()
+        .map(|&sorte| {
+            let cochee = move || {
+                boite.a_declarer.with(|dossiers| {
+                    dossiers
+                        .get(rang)
+                        .is_some_and(|dossier| Sorte::de(&dossier.choix.origine) == sorte)
+                })
+            };
+            let choisir = move |_| {
+                boite.declarer(rang, |dossier| {
+                    dossier.choix.origine = sorte.origine(&dossier.nom);
+                });
+            };
+            view! {
+                <label class="choix">
+                    <input type="radio" name=groupe.clone() prop:checked=cochee on:change=choisir />
+                    {sorte.libelle()}
+                </label>
+            }
+        })
+        .collect_view();
+    let nom = move || {
+        boite.a_declarer.with(|dossiers| {
+            dossiers
+                .get(rang)
+                .map(|dossier| dossier.nom.clone())
+                .unwrap_or_default()
+        })
+    };
+    let taper = move |ev: leptos::ev::Event| {
+        let nom = event_target_value(&ev);
+        boite.declarer(rang, |dossier| {
+            dossier.choix.origine = ChoixDOrigine::Generee(nom.clone());
+            dossier.nom = nom;
+        });
+    };
+    view! {
+        <fieldset class="reglage">
+            <legend>"Origine :"</legend>
+            <div class="choix-en-ligne">
+                {boutons}
+                <label class="champ">
+                    "Nom du générateur"
+                    <input type="text" list="generateurs-du-fonds" prop:value=nom on:input=taper />
+                </label>
+            </div>
+        </fieldset>
+    }
+}
+
+/// Un dossier de l'inspection, de rang `rang`, avant l'import : un cadre, sa légende son chemin
+/// (`lignes_d_un_dossier`), ses fichiers audio, puis ses propositions, en italique, chacune
+/// précédée de « ~ » et dite « en attente » ; pour une déclaration reproposée, « Reprendre cette
+/// déclaration », qui ne s'applique jamais seule ; la case « Jeu de stems », s'il a un fichier
+/// audio ; et son groupe d'origine (balayage Q2).
+fn dossier_a_declarer(
+    boite: EtatDeLaBoite,
+    rang: usize,
+    dossier: DossierInspecte,
+) -> impl IntoView {
+    let mut lignes = lignes_d_un_dossier(&dossier).into_iter();
+    let legende = lignes.next().unwrap_or_default();
+    let audio = lignes.next().unwrap_or_default();
+    let propositions: Vec<String> = lignes.collect();
+    let nombre = propositions.len();
+    let reproposee = dossier.reproposee.is_some();
+    let id_de_la_reproposee = format!("reproposee-{rang}");
+    let propositions = propositions
+        .into_iter()
+        .enumerate()
+        .map(|(indice, texte)| {
+            // La déclaration reproposée, s'il y en a une, vient en dernier.
+            let id = (reproposee && indice + 1 == nombre).then(|| id_de_la_reproposee.clone());
+            view! { <p class="proposition" id=id>{texte}</p> }
+        })
+        .collect_view();
+    let reprendre = reproposee.then(|| {
+        view! {
+            <div>
+                <button
+                    type="button"
+                    aria-describedby=id_de_la_reproposee.clone()
+                    on:click=move |_| boite.reprendre_la_declaration(rang)
+                >
+                    "Reprendre cette déclaration"
+                </button>
+            </div>
+        }
+    });
+    let jeu = (dossier.audio > 0).then(|| {
+        let coche = move || {
+            boite.a_declarer.with(|dossiers| {
+                dossiers
+                    .get(rang)
+                    .is_some_and(|dossier| dossier.choix.stems)
+            })
+        };
+        let cocher = move |ev: leptos::ev::Event| {
+            let stems = event_target_checked(&ev);
+            boite.declarer(rang, |dossier| dossier.choix.stems = stems);
+        };
+        view! {
+            <label class="choix">
+                <input type="checkbox" prop:checked=coche on:change=cocher />
+                "Jeu de stems"
+            </label>
+        }
+    });
+    view! {
+        <fieldset class="dossier">
+            <legend>{legende}</legend>
+            <p>{audio}</p>
+            {propositions}
+            {reprendre}
+            {jeu}
+            {origine_du_dossier(boite, rang, &AVANT_L_IMPORT)}
+        </fieldset>
+    }
+}
+
+/// Un dossier de l'inspection, de rang `rang`, après l'import : son chemin, puis « Déclarer
+/// l'origine de ce dossier… », qui montre ou cache son groupe d'origine, sans « Aucune origine »,
+/// et « Déclarer cette origine », sur les captations que l'import clos a versées sous son chemin
+/// (question 23 ; R6).
+fn origine_apres_l_import(ecran: Ecran, rang: usize, dossier: DossierInspecte) -> impl IntoView {
+    let boite = ecran.boite;
+    let id_du_dossier = format!("dossier-de-l-import-{rang}");
+    let montre = move || boite.origine_apres.get() == Some(rang);
+    view! {
+        <li>
+            <span id=id_du_dossier.clone()>{nom_du_dossier(&dossier.chemin).to_string()}</span>
+            <button
+                type="button"
+                aria-describedby=id_du_dossier
+                aria-expanded=move || montre().to_string()
+                on:click=move |_| boite.basculer_l_origine_apres(rang)
+            >
+                "Déclarer l'origine de ce dossier…"
+            </button>
+            <Show when=montre>
+                {origine_du_dossier(boite, rang, &APRES_L_IMPORT)}
+                <div>
+                    <button type="button" on:click=move |_| ecran.declarer_l_origine_apres(rang)>
+                        "Déclarer cette origine"
+                    </button>
+                </div>
+            </Show>
+        </li>
+    }
+}
+
+/// Le volet de l'import, comme les trois autres : son titre, « Importer un dossier », qui prend le
+/// focus à l'ouverture, et « Fermer », inactif pendant l'import ; le nom du dossier choisi et ses
+/// fichiers par nature. Avant que l'import ne s'ouvre : la taille à verser et la place libre, ou
+/// le manque, qui retire « Verser » ; pour une reprise, sa phrase et ses déclarations, une ligne
+/// chacune, sans bouton ni champ, que « Verser » renvoie telles quelles (R2) ; sinon, l'import
+/// resté ouvert ailleurs, s'il y en a un (question 35), et chaque dossier, ses propositions et ses
+/// choix ; puis « Verser ». L'avancée, dans une région de statut ; pendant l'import, « Arrêter » ;
+/// arrêté avant la clôture, son constat. Clos, son rapport, et, pour chaque dossier, « Déclarer
+/// l'origine de ce dossier… », tant que le volet reste ouvert. Aucun identifiant ni empreinte.
+#[component]
+pub(super) fn VoletDeLImport(ecran: Ecran) -> impl IntoView {
+    let boite = ecran.boite;
+    let en_cours = move || boite.import_en_cours.get();
+    let ouvert = move || boite.conduite.with(Option::is_some);
+    let clos = move || boite.rapport.with(Option::is_some);
+    let nom = move || {
+        boite.inspection.with(|inspection| {
+            inspection
+                .as_ref()
+                .map(|inspection| texte_ou_tiret(inspection.nom_du_dossier.as_deref()))
+        })
+    };
+    let par_nature = move || {
+        boite.inspection.with(|inspection| {
+            inspection
+                .as_ref()
+                .map(|inspection| fichiers_par_nature(&inspection.fichiers))
+        })
+    };
+    let manque = move || {
+        boite
+            .inspection
+            .with(|inspection| inspection.as_ref().and_then(|i| i.manque.clone()))
+    };
+    let place_ou_manque = move || {
+        boite.inspection.with(|inspection| {
+            inspection.as_ref().map(|inspection| {
+                inspection
+                    .manque
+                    .clone()
+                    .unwrap_or_else(|| place_a_verser(inspection.a_verser, inspection.libre))
+            })
+        })
+    };
+    let reprise = move || {
+        boite
+            .inspection
+            .with(|inspection| inspection.as_ref().is_some_and(|i| i.reprise.is_some()))
+    };
+    let ailleurs = move || {
+        boite
+            .inspection
+            .with(|inspection| inspection.as_ref().is_some_and(|i| i.ouvert_ailleurs))
+    };
+    let reprises = move || {
+        boite.inspection.with(|inspection| {
+            inspection
+                .as_ref()
+                .map(|i| i.declarations_reprises.clone())
+                .unwrap_or_default()
+        })
+    };
+    let dossiers = move || {
+        boite.inspection.with(|inspection| {
+            inspection
+                .as_ref()
+                .map(|i| i.dossiers.clone())
+                .unwrap_or_default()
+        })
+    };
+    let generateurs = move || {
+        boite.inspection.with(|inspection| {
+            inspection
+                .as_ref()
+                .map(|i| i.generateurs.clone())
+                .unwrap_or_default()
+        })
+    };
+    let rapport = move || {
+        boite
+            .rapport
+            .with(|rapport| rapport.as_ref().map(lignes_du_rapport).unwrap_or_default())
+    };
+    let avant_l_ouverture = move || !ouvert();
+    let verser_offert = move || !en_cours() && manque().is_none();
+    let arreter_offert = move || en_cours() && ouvert();
+    let arrete = move || !en_cours() && ouvert() && !clos();
+    view! {
+        <aside id="volet-de-l-import" class="volet" aria-labelledby="titre-de-l-import">
+            <div class="volet-haut">
+                <h2 id="titre-de-l-import" tabindex="-1" node_ref=ecran.titre_de_l_import>
+                    "Importer un dossier"
+                </h2>
+                <button
+                    type="button"
+                    aria-keyshortcuts="Escape"
+                    aria-disabled=move || en_cours().then_some("true")
+                    on:click=move |_| ecran.fermer_par_echap()
+                >
+                    "Fermer"
+                </button>
+            </div>
+            <p class="nom-du-dossier">{nom}</p>
+            <p>{par_nature}</p>
+            <datalist id="generateurs-du-fonds">
+                <For
+                    each=generateurs
+                    key=|nom: &String| nom.clone()
+                    children=|nom: String| view! { <option value=nom></option> }
+                />
+            </datalist>
+            <Show when=avant_l_ouverture>
+                <p>{place_ou_manque}</p>
+                <Show
+                    when=reprise
+                    fallback=move || {
+                        view! {
+                            <Show when=ailleurs>
+                                <p>{IMPORT_OUVERT_AILLEURS}</p>
+                            </Show>
+                            {move || {
+                                dossiers()
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(rang, dossier)| dossier_a_declarer(boite, rang, dossier))
+                                    .collect_view()
+                            }}
+                        }
+                    }
+                >
+                    <p>{IMPORT_REPRIS}</p>
+                    <ul class="puces">
+                        {move || {
+                            reprises()
+                                .into_iter()
+                                .map(|declaration| {
+                                    let chemin = nom_du_dossier(&declaration.chemin).to_string();
+                                    let ligne = ligne_d_une_declaration_reprise(&declaration);
+                                    view! {
+                                        <li>
+                                            <span class="chemin">{chemin} " :"</span>
+                                            <span>{ligne}</span>
+                                        </li>
+                                    }
+                                })
+                                .collect_view()
+                        }}
+                    </ul>
+                </Show>
+                <Show when=verser_offert>
+                    <div>
+                        <button type="button" on:click=move |_| ecran.verser()>
+                            "Verser"
+                        </button>
+                    </div>
+                </Show>
+            </Show>
+            <p class="avancee" role="status">
+                {move || boite.avancee.get()}
+            </p>
+            <Show when=arreter_offert>
+                <div>
+                    <button type="button" on:click=move |_| ecran.arreter_l_import()>
+                        "Arrêter"
+                    </button>
+                </div>
+            </Show>
+            <Show when=arrete>
+                <p>{IMPORT_ARRETE}</p>
+            </Show>
+            <Show when=clos>
+                <h3>"Rapport d'import"</h3>
+                <ul class="puces">
+                    {move || {
+                        rapport()
+                            .into_iter()
+                            .map(|ligne| view! { <li>{ligne}</li> })
+                            .collect_view()
+                    }}
+                </ul>
+                <h3>"Origine des dossiers"</h3>
+                <ul class="puces dossiers-de-l-import">
+                    {move || {
+                        dossiers()
+                            .into_iter()
+                            .enumerate()
+                            .map(|(rang, dossier)| origine_apres_l_import(ecran, rang, dossier))
+                            .collect_view()
+                    }}
+                </ul>
+            </Show>
         </aside>
     }
 }

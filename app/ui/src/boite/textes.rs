@@ -41,23 +41,33 @@ pub(super) fn libelle_d_annulation(a_annuler: Option<&str>) -> String {
     }
 }
 
+/// La page d'un fonds vide : ses deux constats, et si elle propose d'importer, par « Importer un
+/// dossier… ».
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct PageDuFondsVide {
+    pub(super) constats: [&'static str; 2],
+    pub(super) importer: bool,
+}
+
 /// La page d'un fonds vide, quand aucune idée n'est interrogée (`considerees` vaut 0, Pupitre neuf
 /// compris) : deux constats, jamais un ordre. Le premier dit la boîte d'idées vide, ce qui reste
 /// vrai quand toutes les idées sont retirées : seule une idée retirée quitte la boîte, et le fonds
 /// la garde. En lecture seule, le second renvoie au bandeau. Une recherche qui ne trouve rien
-/// n'est pas un fonds vide : ses idées sont interrogées, et la liste vide dit son compte.
-pub(super) fn page_du_fonds_vide(
-    considerees: u64,
-    lecture_seule: bool,
-) -> Option<[&'static str; 2]> {
-    (considerees == 0).then_some([
-        "La boîte d'idées est vide.",
-        if lecture_seule {
-            "Le fonds est en lecture seule : le bandeau dit pourquoi."
-        } else {
-            "Une idée se note dans le champ « Noter une idée »."
-        },
-    ])
+/// n'est pas un fonds vide : ses idées sont interrogées, et la liste vide dit son compte. Hors de
+/// la lecture seule, la page propose aussi d'importer ; en lecture seule, qui refuse l'import dès
+/// l'inspection, non.
+pub(super) fn page_du_fonds_vide(considerees: u64, lecture_seule: bool) -> Option<PageDuFondsVide> {
+    (considerees == 0).then_some(PageDuFondsVide {
+        constats: [
+            "La boîte d'idées est vide.",
+            if lecture_seule {
+                "Le fonds est en lecture seule : le bandeau dit pourquoi."
+            } else {
+                "Une idée se note dans le champ « Noter une idée »."
+            },
+        ],
+        importer: !lecture_seule,
+    })
 }
 
 /// Un texte, ou `—` s'il n'y en a pas, ou s'il est vide.

@@ -1,11 +1,16 @@
-//! L'écran de la boîte d'idées : ce que partagent ses vues, ses lectures et ses gestes.
+//! L'écran de la boîte d'idées : ce que partagent ses vues, ses lectures et ses gestes, et la
+//! conduite de l'import, unité par unité.
 
 use commandes::{
-    ANNULER, BOITE, COMPLETER, Completer, DELIER, ENREGISTRER_UNE_REQUETE, ETAT_DU_FONDS,
-    Enregistrer, EtatDuFonds, Etiqueter, Faite, Fenetre, JOURNAL, NOTER, Notee, Noter,
-    OTER_UNE_ETIQUETTE, POSER_UNE_ETIQUETTE, RELIER, RENOMMER_UNE_REQUETE, REQUETES_ENREGISTREES,
-    RETABLIR, RETIREES, RETIRER, Renommer, Requete, RequeteEnregistree, SUPPRIMER_UNE_REQUETE,
-    Supprimer, VUE_D_UNE_IDEE, Viser, VueDUneIdee, VueDeLaBoite, VueDesRetirees, VueDuJournal,
+    ANNULER, BOITE, CLORE_L_IMPORT, COMPLETER, CloreLImport, Completer, DECLARER_UNE_ORIGINE,
+    DELIER, DeclarationDUnDossier, DeclarerUneOrigine, ENREGISTRER_UNE_REQUETE, ETAT_DU_FONDS,
+    Enregistrer, EtatDuFonds, Etiqueter, Faite, Fenetre, FichierVerse, INSPECTER_UN_DOSSIER,
+    ImportClos, ImportOuvert, Inspection, JOURNAL, NOTER, Notee, Noter, OTER_UNE_ETIQUETTE,
+    OUVRIR_L_IMPORT, OuvrirLImport, POSER_UNE_ETIQUETTE, Portee, RELIER, RENOMMER_UNE_REQUETE,
+    REQUETES_ENREGISTREES, RETABLIR, RETIREES, RETIRER, Raison, Refus, Renommer, Requete,
+    RequeteEnregistree, SUPPRIMER_UNE_REQUETE, Supprimer, VERSER_UN_FICHIER,
+    VERSER_UNE_PRISE_EN_STEMS, VUE_D_UNE_IDEE, VerserUnFichier, VerserUnePriseEnStems, Viser,
+    VueDUneIdee, VueDeLaBoite, VueDesRetirees, VueDuJournal,
 };
 use leptos::html;
 use leptos::prelude::*;
@@ -15,6 +20,7 @@ use serde::de::DeserializeOwned;
 use wasm_bindgen::JsCast;
 
 use crate::app::Etat;
+use crate::import::{Conduite, Unite, declarations_choisies, origine_a_declarer, relire_apres};
 use crate::natif;
 
 use super::etat::{
@@ -170,7 +176,8 @@ pub(super) async fn lire_les_requetes(etat: Etat, boite: EtatDeLaBoite) {
 
 /// Après une commande : l'état du fonds, hors de l'ouverture (`suivre_le_fonds`), puis la dernière
 /// fenêtre demandée de la boîte, réponse de la requête en cours, celle des idées retirées si leur
-/// volet est ouvert, et l'idée du volet ; chaque lecture rend le focus perdu, par `focus`.
+/// volet est ouvert, et l'idée du volet ; chaque lecture rend le focus perdu, par `focus`. Le
+/// volet de l'import n'a rien à relire.
 async fn relire(etat: Etat, boite: EtatDeLaBoite, focus: RwSignal<Option<Cible>>) {
     match natif::invoquer::<EtatDuFonds>(ETAT_DU_FONDS, None).await {
         Ok(fonds) => etat.suivre_le_fonds(fonds, false),
@@ -191,7 +198,7 @@ async fn relire(etat: Etat, boite: EtatDeLaBoite, focus: RwSignal<Option<Cible>>
             }
         }
         Volet::Idee(id) => lire_l_idee(etat, boite, focus, id).await,
-        Volet::Aucun => {}
+        Volet::Import | Volet::Aucun => {}
     }
 }
 
@@ -214,6 +221,8 @@ pub(super) struct Ecran {
     pub(super) titre_de_l_idee: NodeRef<html::H2>,
     pub(super) titre_des_retirees: NodeRef<html::H2>,
     pub(super) titre_du_journal: NodeRef<html::H2>,
+    pub(super) bouton_de_l_import: NodeRef<html::Button>,
+    pub(super) titre_de_l_import: NodeRef<html::H2>,
 }
 
 impl Ecran {
@@ -565,20 +574,23 @@ impl Ecran {
         self.fermer_le_volet(self.cible_de_fermeture().unwrap_or(Cible::Liste));
     }
 
-    /// Où va le focus à la fermeture du volet ouvert (`cible_de_fermeture`), `None` sans volet.
+    /// Où va le focus à la fermeture du volet ouvert (`cible_de_fermeture`), `None` sans volet, ou
+    /// pour celui de l'import tant que l'import se conduit.
     fn cible_de_fermeture(self) -> Option<Cible> {
         let volet = self.boite.volet.get_untracked();
+        let import_en_cours = self.boite.import_en_cours.get_untracked();
         self.boite.lue.with_untracked(|lue| {
             cible_de_fermeture(
                 &volet,
                 lue.as_ref()
                     .map_or(&[][..], |lue| lue.vue.lignes.as_slice()),
+                import_en_cours,
             )
         })
     }
 
-    /// Échap ferme le volet ouvert et rend le focus comme « Fermer » ; sans volet ouvert, rien ne
-    /// se ferme.
+    /// Échap ferme le volet ouvert et rend le focus comme « Fermer » ; sans volet ouvert, ou le
+    /// volet de l'import pendant l'import, rien ne se ferme.
     pub(super) fn fermer_par_echap(self) {
         if let Some(cible) = self.cible_de_fermeture() {
             self.fermer_le_volet(cible);
@@ -766,6 +778,242 @@ impl Ecran {
             }
         });
     }
+
+    /// Le refus `message`, que l'écran dit lui-même avant tout envoi : au bandeau, comme le refus
+    /// d'un geste, de raison `Raison::Impossible`.
+    fn refuser(self, message: &str) {
+        self.etat.apres_un_geste(&Err(Refus {
+            raison: Raison::Impossible,
+            message: message.to_string(),
+        }));
+    }
+
+    /// « Importer un dossier… ». Pendant l'import, il ramène son volet, qui prend le focus, et
+    /// n'inspecte rien : le dossier choisi reste celui de l'import. Sinon, il demande
+    /// `inspecter_un_dossier`, qui ouvre la boîte de dossier de l'établi : le dossier inspecté se
+    /// montre dans le volet de l'import (`montrer_l_inspection`), qui prend le focus ; la boîte
+    /// fermée sans choix (`None`) ne change rien ; un refus va au bandeau. Tant que la boîte de
+    /// dossier attend, une seconde activation s'ignore.
+    pub(super) fn importer_un_dossier(self) {
+        let boite = self.boite;
+        if boite.import_en_cours.get_untracked() {
+            boite.volet.set(Volet::Import);
+            self.focus.set(Some(Cible::TitreDeLImport));
+            return;
+        }
+        if !prendre(boite.inspection_en_vol) {
+            return;
+        }
+        leptos::task::spawn_local(async move {
+            match natif::invoquer::<Option<Inspection>>(INSPECTER_UN_DOSSIER, None).await {
+                Ok(Some(inspection)) => {
+                    boite.montrer_l_inspection(inspection);
+                    self.focus.set(Some(Cible::TitreDeLImport));
+                }
+                Ok(None) => {}
+                Err(refus) => self.etat.apres_un_geste(&Err(refus)),
+            }
+            boite.inspection_en_vol.set_value(false);
+        });
+    }
+
+    /// « Verser » : les déclarations choisies (`declarations_choisies`), ou, pour une reprise,
+    /// celles de l'import repris, renvoyées telles quelles (R2) ; un nom de générateur vide se
+    /// refuse au bandeau avant tout envoi. Puis l'import se conduit (`conduire`), le focus au titre
+    /// du volet, puisque « Verser » se cache ; fini, si le focus s'est perdu (« Arrêter » caché à
+    /// son tour), il y revient. Pendant l'import, ou la boîte de dossier ouverte, rien ne part.
+    pub(super) fn verser(self) {
+        let boite = self.boite;
+        if boite.import_en_cours.get_untracked() || boite.inspection_en_vol.get_value() {
+            return;
+        }
+        let choisies = boite.inspection.with_untracked(|inspection| {
+            inspection.as_ref().map(|inspection| {
+                if inspection.reprise.is_some() {
+                    return Ok(inspection.declarations_reprises.clone());
+                }
+                let choix: Vec<_> = boite.a_declarer.with_untracked(|dossiers| {
+                    dossiers
+                        .iter()
+                        .map(|dossier| (dossier.chemin.clone(), dossier.choix.clone()))
+                        .collect()
+                });
+                declarations_choisies(&choix)
+            })
+        });
+        let declarations = match choisies {
+            None => return,
+            Some(Err(message)) => {
+                self.refuser(message);
+                return;
+            }
+            Some(Ok(declarations)) => declarations,
+        };
+        boite.import_en_cours.set(true);
+        self.focus.set(Some(Cible::TitreDeLImport));
+        leptos::task::spawn_local(async move {
+            self.conduire(declarations).await;
+            boite.import_en_cours.set(false);
+            leptos::task::tick().await;
+            if actif() == Actif::Absent {
+                self.focus.set(Some(Cible::TitreDeLImport));
+            }
+        });
+    }
+
+    /// Conduit l'import : `ouvrir_l_import`, au décalage local du geste, dont l'issue va au bandeau
+    /// comme celle d'un geste ; ouvert, sa conduite (`Conduite::de`), puis chaque unité qu'elle
+    /// demande, une à la fois, chaque réponse attendue avant la suivante, sans minuterie (I18), et
+    /// notée par `apres_une_unite`, jusqu'à la clôture, un refus ou « Arrêter ».
+    async fn conduire(self, declarations: Vec<DeclarationDUnDossier>) {
+        let ouvrir = OuvrirLImport {
+            declarations,
+            decalage_minutes: natif::decalage_du_geste(),
+        };
+        let ouvert = match natif::invoquer::<ImportOuvert>(OUVRIR_L_IMPORT, argument(&ouvrir)).await
+        {
+            Ok(ouvert) => ouvert,
+            Err(refus) => {
+                self.etat.apres_un_geste(&Err(refus));
+                return;
+            }
+        };
+        self.etat.apres_un_geste(&Ok(ouvert.avertissement.clone()));
+        self.boite.avancee.set(None);
+        self.boite.conduite.set(Some(Conduite::de(&ouvert)));
+        while let Some(unite) = self
+            .boite
+            .conduite
+            .with_untracked(|conduite| conduite.as_ref().and_then(Conduite::suivante))
+        {
+            let issue = self.demander(&ouvert.import, &unite).await;
+            self.apres_une_unite(&unite, issue);
+        }
+    }
+
+    /// Demande l'unité `unite` de l'import `import`, au décalage local du geste, et rend son
+    /// issue : son avertissement, s'il en a un, ou son refus. La clôture acceptée garde son rapport
+    /// dans son propre signal (balayage Q6), avant que sa réponse ne se note.
+    async fn demander(self, import: &str, unite: &Unite) -> Result<Option<String>, Refus> {
+        let import = import.to_string();
+        let decalage_minutes = natif::decalage_du_geste();
+        match unite {
+            Unite::Fichier(rang) => {
+                let commande = VerserUnFichier {
+                    import,
+                    rang: *rang,
+                    decalage_minutes,
+                };
+                natif::invoquer::<FichierVerse>(VERSER_UN_FICHIER, argument(&commande))
+                    .await
+                    .map(|verse| verse.avertissement)
+            }
+            Unite::PriseEnStems(dossier) => {
+                let commande = VerserUnePriseEnStems {
+                    import,
+                    dossier: dossier.clone(),
+                    decalage_minutes,
+                };
+                natif::invoquer::<Faite>(VERSER_UNE_PRISE_EN_STEMS, argument(&commande))
+                    .await
+                    .map(|faite| faite.avertissement)
+            }
+            Unite::Clore => {
+                let commande = CloreLImport {
+                    import,
+                    decalage_minutes,
+                };
+                let clos =
+                    natif::invoquer::<ImportClos>(CLORE_L_IMPORT, argument(&commande)).await?;
+                self.boite.rapport.set(Some(clos.rapport));
+                Ok(clos.avertissement)
+            }
+        }
+    }
+
+    /// La réponse `issue` de l'unité `unite` : notée dans la conduite (`Conduite::noter`), et son
+    /// avancée dite, s'il y en a une à dire. Au bandeau ne passent qu'un refus, comme celui d'un
+    /// geste (`apres_un_geste(Err)`), et un avertissement, qui s'ajoute sans vider ceux des unités
+    /// d'avant (`ajouter_un_avertissement` ; I29, balayage Q5) ; une réponse sans avertissement n'y
+    /// touche pas. La boîte ne se relit que sur le oui de `relire_apres` : à la clôture acceptée.
+    fn apres_une_unite(self, unite: &Unite, issue: Result<Option<String>, Refus>) {
+        let boite = self.boite;
+        boite.conduite.update(|conduite| {
+            if let Some(conduite) = conduite {
+                conduite.noter(unite, issue.is_ok());
+            }
+        });
+        // L'avancée finale se redit après chaque unité qui suit le dernier fichier : la région de
+        // statut ne change que pour un texte neuf.
+        if let Some(avancee) = boite
+            .conduite
+            .with_untracked(|conduite| conduite.as_ref().and_then(Conduite::avancee))
+        {
+            boite.avancee.maybe_update(|dite| {
+                let neuve = dite.as_deref() != Some(avancee.as_str());
+                if neuve {
+                    *dite = Some(avancee);
+                }
+                neuve
+            });
+        }
+        let relire_la_boite = relire_apres(unite, &issue);
+        match issue {
+            Ok(None) => {}
+            Ok(Some(avertissement)) => self.etat.ajouter_un_avertissement(avertissement),
+            Err(refus) => self.etat.apres_un_geste(&Err(refus)),
+        }
+        if relire_la_boite {
+            leptos::task::spawn_local(relire(self.etat, boite, self.focus));
+        }
+    }
+
+    /// « Arrêter » : la conduite s'arrête entre deux unités ; la réponse attendue se note, puis
+    /// rien ne se demande plus, et l'import reste ouvert (question 2).
+    pub(super) fn arreter_l_import(self) {
+        self.boite.conduite.update(|conduite| {
+            if let Some(conduite) = conduite {
+                conduite.arreter();
+            }
+        });
+    }
+
+    /// « Déclarer cette origine », après l'import : l'origine choisie du dossier de rang `rang`
+    /// (`origine_a_declarer`), sur les captations que l'import clos a versées sous son chemin
+    /// (`Portee::Prefixe` ; question 23), que les services résolvent sur la table qu'ils gardent
+    /// de cet import jusqu'à l'inspection suivante (R6). Un nom de générateur vide se refuse au
+    /// bandeau avant l'envoi ; le reste, comme un geste (`faire`).
+    pub(super) fn declarer_l_origine_apres(self, rang: usize) {
+        let Some(import) = self
+            .boite
+            .rapport
+            .with_untracked(|rapport| rapport.as_ref().map(|rapport| rapport.import.clone()))
+        else {
+            return;
+        };
+        let Some((prefixe, origine)) = self.boite.a_declarer.with_untracked(|dossiers| {
+            dossiers.get(rang).map(|dossier| {
+                (
+                    dossier.chemin.clone(),
+                    origine_a_declarer(&dossier.choix.origine),
+                )
+            })
+        }) else {
+            return;
+        };
+        let origine = match origine {
+            Ok(origine) => origine,
+            Err(message) => {
+                self.refuser(message);
+                return;
+            }
+        };
+        let commande = argument(&DeclarerUneOrigine {
+            portee: Portee::Prefixe { import, prefixe },
+            origine,
+        });
+        self.faire(DECLARER_UNE_ORIGINE, commande, |_| {});
+    }
 }
 
 #[cfg(test)]
@@ -792,6 +1040,8 @@ mod tests {
             titre_de_l_idee: NodeRef::new(),
             titre_des_retirees: NodeRef::new(),
             titre_du_journal: NodeRef::new(),
+            bouton_de_l_import: NodeRef::new(),
+            titre_de_l_import: NodeRef::new(),
         }
     }
 

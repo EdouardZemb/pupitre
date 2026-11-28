@@ -88,6 +88,14 @@ impl Etat {
         rendre_le_focus(self.bandeau, self.reperes_du_bandeau);
     }
 
+    /// L'avertissement d'une unité de l'import : il s'ajoute au bandeau, sans vider ceux des
+    /// unités d'avant, ni le refus (`Bandeau::ajouter_un_avertissement` ; balayage Q5). Aucun
+    /// « Fermer » ne s'y cache : le focus reste où il est.
+    pub fn ajouter_un_avertissement(self, avertissement: String) {
+        self.bandeau
+            .update(|b| b.ajouter_un_avertissement(avertissement));
+    }
+
     /// Montre le fonds ou la table. Quitter la table ferme sa palette, et la case reste
     /// touchée : la table revenue ne rend pas le focus à une palette restée ouverte.
     pub fn choisir_vue(self, v: Vue) {

@@ -1,7 +1,9 @@
 //! Où va le focus : la commande gardée d'une ligne, la cible rendue après une perte ou à la
-//! fermeture d'un volet, et celle qui remplace la liste quand la page du fonds vide la cache.
-//! Elle dit aussi ce que le volet offre au clavier, « Rétablir » et « Retirer », et le drapeau du
-//! geste en vol.
+//! fermeture d'un volet, et celle qui remplace la liste quand la page du fonds vide la cache. Le
+//! volet de l'import a ses deux cibles : son titre, qui prend le focus à l'ouverture, et le bouton
+//! « Importer un dossier… », qui le reprend à la fermeture (`Cible::TitreDeLImport`,
+//! `Cible::BoutonDeLImport`). Elle dit aussi ce que le volet offre au clavier, « Rétablir » et
+//! « Retirer », et le drapeau du geste en vol.
 
 use commandes::LigneDeLaBoite;
 use leptos::prelude::*;
@@ -222,9 +224,13 @@ pub(super) enum Cible {
     ListeDesRetirees,
     BoutonDesRetirees,
     BoutonDuJournal,
+    /// Le bouton « Importer un dossier… », où va le focus à la fermeture du volet de l'import.
+    BoutonDeLImport,
     TitreDeLIdee,
     TitreDesRetirees,
     TitreDuJournal,
+    /// Le titre du volet de l'import, qui prend le focus à son ouverture et pendant l'import.
+    TitreDeLImport,
     Ligne {
         gardee: Gardee,
         defilement: Defilement,

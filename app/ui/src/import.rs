@@ -5,6 +5,380 @@
 //! disent un dossier inspecté, une déclaration reprise, la place et le rapport, sans identifiant
 //! ni empreinte.
 
+use commandes::{
+    Compte, Declaration, DeclarationDUnDossier, DossierInspecte, FichierInspecte, ImportOuvert,
+    NatureDuFichier, OrigineADeclarer, RapportDImport, Refus,
+};
+use noyau::donnees::rapport::go;
+
+/// Le texte du volet quand un import est resté ouvert, que ce dossier ne reprend pas, le même
+/// dossier rechoisi compris (question 35 ; V12).
+pub(crate) const IMPORT_OUVERT_AILLEURS: &str = "Un import est resté ouvert, que ce dossier ne \
+                                                 reprend pas : verser celui-ci le clôt, avec ce \
+                                                 qu'il a versé.";
+
+/// Le texte du volet quand l'inspection reprend un import resté ouvert (question 2) ; ses
+/// déclarations suivent, sans choix (R2).
+pub(crate) const IMPORT_REPRIS: &str =
+    "Cet import reprend celui resté ouvert : les fichiers déjà versés ne se relisent pas.";
+
+/// Le constat du volet quand la conduite s'arrête avant la clôture, par « Arrêter » ou sur un
+/// refus, que le bandeau dit : l'import reste ouvert (question 2).
+pub(crate) const IMPORT_ARRETE: &str = "L'import s'est arrêté ; il reste ouvert.";
+
+/// Le refus d'un nom de générateur vide, une fois ses blancs ôtés : le texte du noyau
+/// (`gestes::Impossible::NomDeGenerateurVide`), dit avant l'envoi.
+const GENERATEUR_SANS_NOM: &str = "Le nom du générateur est vide.";
+
+/// La proposition d'un jeu de stems, que l'inspection fait d'un dossier dont au moins deux WAV ont
+/// la même durée (CAP-03 · 8) : en attente, jamais appliquée d'office.
+const JEU_PROPOSE: &str = "~ jeu de stems proposé, en attente";
+
+/// L'unité suivante d'un import (question 1) : chaque fichier hors des jeux, dans l'ordre des
+/// rangs ; puis, pour chaque jeu, ses fichiers, puis sa prise en stems ; puis la clôture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Unite {
+    /// Verser le fichier de ce rang (`verser_un_fichier`).
+    Fichier(u64),
+    /// Verser la prise en stems du jeu de ce dossier (`verser_une_prise_en_stems`).
+    PriseEnStems(String),
+    /// Clore l'import (`clore_l_import`).
+    Clore,
+}
+
+/// La conduite d'un import ouvert : ce qui reste, ce qui est fait.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Conduite {
+    /// Les unités, dans l'ordre où elles se demandent, la clôture en dernier.
+    unites: Vec<Unite>,
+    /// Le rang, dans `unites`, de l'unité à demander.
+    rang: usize,
+    /// Les fichiers à verser, ceux des jeux compris.
+    fichiers: u64,
+    /// Les fichiers dont la réponse est venue, acceptée.
+    faits: u64,
+    /// La conduite s'est arrêtée : sur un refus, ou par « Arrêter ».
+    arretee: bool,
+}
+
+impl Conduite {
+    /// La conduite de l'import `ouvert` : ses rangs hors des jeux, rangés ; puis chacun de ses
+    /// jeux, dans l'ordre où il les rend, ses rangs puis sa prise en stems ; puis la clôture.
+    pub(crate) fn de(ouvert: &ImportOuvert) -> Self {
+        let mut rangs = ouvert.rangs.clone();
+        rangs.sort_unstable();
+        let mut unites: Vec<Unite> = rangs.into_iter().map(Unite::Fichier).collect();
+        for jeu in &ouvert.jeux {
+            unites.extend(jeu.rangs.iter().copied().map(Unite::Fichier));
+            unites.push(Unite::PriseEnStems(jeu.dossier.clone()));
+        }
+        unites.push(Unite::Clore);
+        let fichiers = unites
+            .iter()
+            .filter(|unite| matches!(unite, Unite::Fichier(_)))
+            .count() as u64;
+        Conduite {
+            unites,
+            rang: 0,
+            fichiers,
+            faits: 0,
+            arretee: false,
+        }
+    }
+
+    /// L'unité à demander ; `None` après la clôture, après un refus, ou l'import arrêté.
+    pub(crate) fn suivante(&self) -> Option<Unite> {
+        if self.arretee {
+            return None;
+        }
+        self.unites.get(self.rang).cloned()
+    }
+
+    /// Note la réponse à `unite` : faite, elle passe à la suivante, et un fichier compte parmi les
+    /// faits ; refusée, la conduite s'arrête. La réponse faite d'une autre unité que celle à
+    /// demander ne fait rien passer.
+    pub(crate) fn noter(&mut self, unite: &Unite, faite: bool) {
+        if !faite {
+            self.arretee = true;
+            return;
+        }
+        if self.unites.get(self.rang) == Some(unite) {
+            self.rang += 1;
+            if matches!(unite, Unite::Fichier(_)) {
+                self.faits += 1;
+            }
+        }
+    }
+
+    /// « Arrêter » : la conduite s'arrête entre deux unités ; l'import reste ouvert (question 2).
+    /// La réponse de l'unité déjà demandée se note encore (`noter`).
+    pub(crate) fn arreter(&mut self) {
+        self.arretee = true;
+    }
+
+    /// « 12 fichiers versés sur 80 », d'après les réponses ; dit toutes les dix unités et à la fin,
+    /// le dernier fichier répondu ou la conduite arrêtée ; rien entre deux. Au singulier jusqu'à
+    /// un, les nombres groupés (`groupe`).
+    pub(crate) fn avancee(&self) -> Option<String> {
+        let palier = self.faits > 0 && (self.faits % 10 == 0 || self.faits == self.fichiers);
+        (palier || self.arretee).then(|| {
+            format!(
+                "{} sur {}",
+                nombre(self.faits, "fichier versé", "fichiers versés"),
+                groupe(self.fichiers)
+            )
+        })
+    }
+}
+
+/// Vrai si la réponse à `unite` demande de relire la boîte (point de revue 6 ; balayage Q1) : seule
+/// la réponse de `Unite::Clore`, acceptée, le demande ; un `Fichier` ou une `PriseEnStems`,
+/// acceptés, une clôture refusée et une unité refusée, non. La décision est pure :
+/// `Ecran::apres_une_unite` ne relit que sur ce oui.
+pub(crate) fn relire_apres(unite: &Unite, issue: &Result<Option<String>, Refus>) -> bool {
+    *unite == Unite::Clore && issue.is_ok()
+}
+
+/// Le choix de l'écran pour un dossier inspecté : les deux familles de `commandes::Declaration`
+/// (`{ stems, origine }` ; balayage Q2), le jeu de stems et l'origine. Sans choix : ni jeu, ni
+/// origine.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ChoixDuDossier {
+    /// Le dossier se déclare jeu de stems.
+    pub(crate) stems: bool,
+    /// L'origine choisie.
+    pub(crate) origine: ChoixDOrigine,
+}
+
+/// L'origine choisie d'un dossier : aucune, de la main de Sacha, ou générée par le générateur
+/// nommé, son nom tel qu'il est tapé.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ChoixDOrigine {
+    #[default]
+    Aucune,
+    Main,
+    Generee(String),
+}
+
+/// L'origine à déclarer que dit le choix `origine` : un nom de générateur vide, une fois ses blancs
+/// ôtés, se refuse avant l'envoi, « Le nom du générateur est vide. », comme le noyau
+/// (`gestes.rs:200`, `:260`) ; un autre part tel qu'il est tapé, un caractère de contrôle compris,
+/// que les services refusent, et leur refus va au bandeau.
+pub(crate) fn origine_a_declarer(
+    origine: &ChoixDOrigine,
+) -> Result<OrigineADeclarer, &'static str> {
+    match origine {
+        ChoixDOrigine::Aucune => Ok(OrigineADeclarer::Aucune),
+        ChoixDOrigine::Main => Ok(OrigineADeclarer::Main),
+        ChoixDOrigine::Generee(nom) if nom.trim().is_empty() => Err(GENERATEUR_SANS_NOM),
+        ChoixDOrigine::Generee(nom) => Ok(OrigineADeclarer::Generee { nom: nom.clone() }),
+    }
+}
+
+/// Les déclarations à envoyer : chaque choix avec un jeu ou une origine, un choix sans l'un ni
+/// l'autre est omis ; un nom de générateur vide, une fois ses blancs ôtés, refuse avant l'envoi,
+/// « Le nom du générateur est vide. », comme le noyau (`gestes.rs:200`, `:260`) ; un nom qui porte
+/// un caractère de contrôle part tel quel, et le refus des services va au bandeau
+/// (`origine_a_declarer`).
+pub(crate) fn declarations_choisies(
+    choix: &[(String, ChoixDuDossier)],
+) -> Result<Vec<DeclarationDUnDossier>, &'static str> {
+    let mut declarations = Vec::new();
+    for (chemin, choix) in choix {
+        let origine = origine_a_declarer(&choix.origine)?;
+        if choix.stems || origine != OrigineADeclarer::Aucune {
+            declarations.push(DeclarationDUnDossier {
+                chemin: chemin.clone(),
+                declaration: Declaration {
+                    stems: choix.stems,
+                    origine,
+                },
+            });
+        }
+    }
+    Ok(declarations)
+}
+
+/// Le choix que pose « Reprendre cette déclaration » pour le dossier `dossier` : sa déclaration
+/// reproposée, le jeu de stems compris s'il a un fichier audio, puisque sa case n'est offerte
+/// qu'alors ; `None` sans déclaration reproposée. Elle ne s'applique jamais seule.
+pub(crate) fn choix_repris(dossier: &DossierInspecte) -> Option<ChoixDuDossier> {
+    dossier
+        .reproposee
+        .as_ref()
+        .map(|reproposee| ChoixDuDossier {
+            stems: reproposee.stems && dossier.audio > 0,
+            origine: match &reproposee.origine {
+                OrigineADeclarer::Aucune => ChoixDOrigine::Aucune,
+                OrigineADeclarer::Main => ChoixDOrigine::Main,
+                OrigineADeclarer::Generee { nom } => ChoixDOrigine::Generee(nom.clone()),
+            },
+        })
+}
+
+/// Le nom d'un dossier inspecté à l'écran : son chemin, ou « Le dossier versé » pour `""`.
+pub(crate) fn nom_du_dossier(chemin: &str) -> &str {
+    if chemin.is_empty() {
+        "Le dossier versé"
+    } else {
+        chemin
+    }
+}
+
+/// Ce que dit une déclaration, par ses deux parts, le jeu de stems puis l'origine : « Jeu de
+/// stems », « De la main de Sacha », « Générée par <nom> », ou, avec le jeu, « Jeu de stems, de la
+/// main de Sacha », « Jeu de stems, générée par <nom> » ; « Aucune origine » sans l'un ni l'autre.
+fn parts_de_la_declaration(declaration: &Declaration) -> String {
+    let (seule, apres_le_jeu) = match &declaration.origine {
+        OrigineADeclarer::Aucune if declaration.stems => return "Jeu de stems".to_string(),
+        OrigineADeclarer::Aucune => return "Aucune origine".to_string(),
+        OrigineADeclarer::Main => (
+            "De la main de Sacha".to_string(),
+            "de la main de Sacha".to_string(),
+        ),
+        OrigineADeclarer::Generee { nom } => {
+            (format!("Générée par {nom}"), format!("générée par {nom}"))
+        }
+    };
+    if declaration.stems {
+        format!("Jeu de stems, {apres_le_jeu}")
+    } else {
+        seule
+    }
+}
+
+/// Ce que dit un dossier inspecté : son chemin (« Le dossier versé » pour `""`), ses fichiers
+/// audio, et, en attente, « ~ jeu de stems proposé », ou la déclaration de l'import précédent,
+/// reproposée, qui porte une `Declaration` entière et se dit de même, par ses deux parts : « ~ …,
+/// déclaré à l'import précédent, en attente ». Les deux, quand l'inspection fait les deux.
+pub(crate) fn lignes_d_un_dossier(dossier: &DossierInspecte) -> Vec<String> {
+    let mut lignes = vec![
+        nom_du_dossier(&dossier.chemin).to_string(),
+        nombre(dossier.audio, "fichier audio", "fichiers audio"),
+    ];
+    if dossier.jeu_propose {
+        lignes.push(JEU_PROPOSE.to_string());
+    }
+    if let Some(reproposee) = &dossier.reproposee {
+        lignes.push(format!(
+            "~ {}, déclaré à l'import précédent, en attente",
+            parts_de_la_declaration(reproposee)
+        ));
+    }
+    lignes
+}
+
+/// Ce que dit une déclaration reprise, sans choix (R2), par ses deux parts (balayage Q2) : « Jeu de
+/// stems, déclaré à l'ouverture de cet import », « De la main de Sacha, … », « Générée par <nom>,
+/// … », et, pour un dossier qui porte les deux, « Jeu de stems, générée par <nom>, déclaré à
+/// l'ouverture de cet import ». Le chemin du dossier se dit à part (`nom_du_dossier`).
+pub(crate) fn ligne_d_une_declaration_reprise(declaration: &DeclarationDUnDossier) -> String {
+    format!(
+        "{}, déclaré à l'ouverture de cet import",
+        parts_de_la_declaration(&declaration.declaration)
+    )
+}
+
+/// Les fichiers d'un dossier inspecté, par nature : « 80 fichiers : 77 audio, 2 MIDI, 1 texte,
+/// 0 ignoré », au singulier jusqu'à un, les nombres groupés (`groupe`).
+pub(crate) fn fichiers_par_nature(fichiers: &[FichierInspecte]) -> String {
+    let compter = |nature: fn(&NatureDuFichier) -> bool| {
+        fichiers
+            .iter()
+            .filter(|fichier| nature(&fichier.nature))
+            .count() as u64
+    };
+    let audio = compter(|nature| matches!(nature, NatureDuFichier::Audio { .. }));
+    let midi = compter(|nature| matches!(nature, NatureDuFichier::Midi));
+    let textes = compter(|nature| matches!(nature, NatureDuFichier::Texte { .. }));
+    let ignores = compter(|nature| matches!(nature, NatureDuFichier::Ignore));
+    format!(
+        "{} : {} audio, {} MIDI, {}, {}",
+        nombre(fichiers.len() as u64, "fichier", "fichiers"),
+        groupe(audio),
+        groupe(midi),
+        nombre(textes, "texte", "textes"),
+        nombre(ignores, "ignoré", "ignorés")
+    )
+}
+
+/// « À verser : 0,1 Go ; place libre : 12,3 Go » : la taille à verser arrondie au dixième
+/// supérieur, la place libre au dixième inférieur, comme le manque (`rapport::go`).
+pub(crate) fn place_a_verser(a_verser: u64, libre: u64) -> String {
+    format!(
+        "À verser : {} ; place libre : {}",
+        go(a_verser, true),
+        go(libre, false)
+    )
+}
+
+/// Le rapport en lignes, les nombres groupés par trois chiffres, une espace insécable (U+00A0)
+/// entre deux groupes : « Vus : 80 fichiers, 83 009 octets », « Versés : … », « Dédoublonnés :
+/// … », « Illisibles, parmi les versés : … », « Ignorés : … », « Sans nom, parmi les versés : …
+/// (les fichiers n° 4 et 9) », « Origines changées : 2 » (le champ `origines_changees`, et CAP-03 :
+/// « le rapport dit chaque origine qu'un import change » ; balayage Q14). Ni l'identifiant de
+/// l'import, ni une empreinte.
+pub(crate) fn lignes_du_rapport(rapport: &RapportDImport) -> Vec<String> {
+    let compte = |compte: &Compte| {
+        format!(
+            "{}, {}",
+            nombre(compte.fichiers, "fichier", "fichiers"),
+            nombre(compte.octets, "octet", "octets")
+        )
+    };
+    vec![
+        format!("Vus : {}", compte(&rapport.vus)),
+        format!("Versés : {}", compte(&rapport.verses)),
+        format!("Dédoublonnés : {}", compte(&rapport.dedoublonnes)),
+        format!(
+            "Illisibles, parmi les versés : {}",
+            compte(&rapport.illisibles)
+        ),
+        format!("Ignorés : {}", compte(&rapport.ignores)),
+        format!(
+            "Sans nom, parmi les versés : {}{}",
+            compte(&rapport.sans_nom),
+            rangs_des_sans_nom(&rapport.fichiers_sans_nom)
+        ),
+        format!("Origines changées : {}", groupe(rapport.origines_changees)),
+    ]
+}
+
+/// « (le fichier n° 4) », « (les fichiers n° 4 et 9) », « (les fichiers n° 4, 7 et 9) », précédé
+/// d'une espace : les rangs des fichiers sans nom, chacun écrit comme les messages des services
+/// nomment un fichier par son rang, sans groupe ; rien sans rang.
+fn rangs_des_sans_nom(rangs: &[u64]) -> String {
+    match rangs {
+        [] => String::new(),
+        [rang] => format!(" (le fichier n° {rang})"),
+        [debut @ .., dernier] => {
+            let debut: Vec<String> = debut.iter().map(u64::to_string).collect();
+            format!(" (les fichiers n° {} et {dernier})", debut.join(", "))
+        }
+    }
+}
+
+/// `n` (`groupe`), suivi du mot qui le compte, au singulier jusqu'à un : « 0 fichier »,
+/// « 2 fichiers ».
+fn nombre(n: u64, singulier: &str, pluriel: &str) -> String {
+    let mot = if n <= 1 { singulier } else { pluriel };
+    format!("{} {mot}", groupe(n))
+}
+
+/// `n` en chiffres, groupés par trois depuis la droite, une espace insécable (U+00A0) entre deux
+/// groupes : « 83 009 » ; une seule règle pour tout nombre groupé à l'écran (balayage Q13).
+fn groupe(n: u64) -> String {
+    let chiffres = n.to_string();
+    let mut groupes = String::new();
+    for (rang, chiffre) in chiffres.chars().enumerate() {
+        if rang > 0 && (chiffres.len() - rang) % 3 == 0 {
+            groupes.push('\u{a0}');
+        }
+        groupes.push(chiffre);
+    }
+    groupes
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

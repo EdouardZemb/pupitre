@@ -570,8 +570,8 @@ input[type="checkbox"] {
   padding: 0.125rem 0.5rem;
 }
 
-/* Le volet : l'idée choisie, les idées retirées, ou le journal du fonds. Les deux derniers
-   portent une liste en fenêtre, qui défile seule. */
+/* Le volet : l'idée choisie, les idées retirées, le journal du fonds, ou l'import d'un dossier.
+   Les idées retirées et le journal portent une liste en fenêtre, qui défile seule. */
 .volet {
   flex: 1 1 20rem;
   min-width: 0;
@@ -667,4 +667,37 @@ input[type="checkbox"] {
 .puces span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* Le volet de l'import : le dossier choisi, ses fichiers par nature et la place ; puis chaque
+   dossier, en cadre, sa légende son chemin. Une proposition s'écrit en italique, précédée de « ~ »
+   et dite « en attente » : ni l'italique ni une couleur ne la disent seuls. Les noms longs passent
+   à la ligne, et les choix aussi, à 200 %. */
+.nom-du-dossier,
+.dossier legend {
+  overflow-wrap: anywhere;
+}
+
+.dossier {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  margin: 0;
+  border: 1px solid #000;
+  padding: 0.25rem 0.5rem;
+}
+
+.proposition {
+  font-style: italic;
+}
+
+/* Après l'import, le choix d'origine d'un dossier passe sous son chemin et son bouton. */
+.dossiers-de-l-import li {
+  flex-wrap: wrap;
+}
+
+.dossiers-de-l-import .reglage,
+.dossiers-de-l-import li > div {
+  flex-basis: 100%;
 }
