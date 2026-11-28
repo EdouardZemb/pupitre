@@ -864,7 +864,9 @@ impl Ecran {
     /// Conduit l'import : `ouvrir_l_import`, au décalage local du geste, dont l'issue va au bandeau
     /// comme celle d'un geste ; ouvert, sa conduite (`Conduite::de`), puis chaque unité qu'elle
     /// demande, une à la fois, chaque réponse attendue avant la suivante, sans minuterie (I18), et
-    /// notée par `apres_une_unite`, jusqu'à la clôture, un refus ou « Arrêter ».
+    /// notée par `apres_une_unite`, jusqu'à la clôture, un refus ou « Arrêter ». Arrêtée sans
+    /// clôture après au moins une unité acceptée, elle relit la boîte et l'état du fonds une fois,
+    /// comme après la clôture, sur le oui de `Conduite::relire_a_l_arret`.
     async fn conduire(self, declarations: Vec<DeclarationDUnDossier>) {
         let ouvrir = OuvrirLImport {
             declarations,
@@ -888,6 +890,13 @@ impl Ecran {
         {
             let issue = self.demander(&ouvert.import, &unite).await;
             self.apres_une_unite(&unite, issue);
+        }
+        if self
+            .boite
+            .conduite
+            .with_untracked(|conduite| conduite.as_ref().is_some_and(Conduite::relire_a_l_arret))
+        {
+            leptos::task::spawn_local(relire(self.etat, self.boite, self.focus));
         }
     }
 

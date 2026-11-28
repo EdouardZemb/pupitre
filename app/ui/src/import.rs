@@ -1,9 +1,9 @@
 //! L'import d'un dossier à l'écran (CAP-03) : ce que l'écran en décide sans rien demander à
 //! l'établi. La conduite d'un import ouvert, unité par unité, chaque réponse attendue avant la
 //! suivante (question 1) ; la relecture de la boîte qu'appelle la réponse d'une unité, à la fin
-//! seulement (point de revue 6) ; les déclarations que l'écran envoie (balayage Q2) ; et ce que
-//! disent un dossier inspecté, une déclaration reprise, la place et le rapport, sans identifiant
-//! ni empreinte.
+//! seulement (point de revue 6), ou l'arrêt d'une conduite qui a versé sans clore ; les
+//! déclarations que l'écran envoie (balayage Q2) ; et ce que disent un dossier inspecté, une
+//! déclaration reprise, la place et le rapport, sans identifiant ni empreinte.
 
 use commandes::{
     Compte, Declaration, DeclarationDUnDossier, DossierInspecte, FichierInspecte, ImportOuvert,
@@ -114,6 +114,15 @@ impl Conduite {
     /// La réponse de l'unité déjà demandée se note encore (`noter`).
     pub(crate) fn arreter(&mut self) {
         self.arretee = true;
+    }
+
+    /// Vrai si la conduite, arrêtée sans clôture, par « Arrêter » ou sur un refus, après au moins
+    /// une unité acceptée, demande de relire la boîte et l'état du fonds, une fois : chaque
+    /// fichier versé a fait naître son idée (un écart à l'accord Q1, que le registre porte). Non
+    /// en route, non sans unité acceptée, et non après une clôture acceptée, que `relire_apres`
+    /// relit déjà : une conduite ne relit jamais deux fois.
+    pub(crate) fn relire_a_l_arret(&self) -> bool {
+        self.arretee && self.rang > 0 && self.rang < self.unites.len()
     }
 
     /// « 12 fichiers versés sur 80 », d'après les réponses ; dit toutes les dix unités et à la fin,
