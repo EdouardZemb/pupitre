@@ -493,7 +493,8 @@ textarea {
 }
 
 /* Les titres des colonnes, hors de la liste : la gouttière de sa barre de défilement, réservée
-   ici comme là, les garde alignés sur ses lignes. */
+   ici comme là, les garde alignés sur ses lignes. La rangée des titres n'a pas de hauteur fixe :
+   elle grandit avec eux. */
 .colonnes {
   flex: none;
   display: flex;
@@ -502,6 +503,22 @@ textarea {
   font-weight: bold;
   border-bottom: 1px solid #000;
   padding: 0.25rem 0;
+}
+
+/* À 200 %, chaque titre passe à la ligne, coupé au besoin au milieu d'un mot, d'un trait d'union là
+   où la langue le permet : aucun ne se coupe d'une ellipse, et chacun se lit en entier. Les cases
+   d'une ligne, elles, gardent leur coupe (`.cellule`), sur une ligne de hauteur fixe. */
+.colonnes .cellules > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.colonnes .cocher {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-align: center;
 }
 
 /* La liste défile ; la piste a la hauteur de toutes ses lignes, et seules celles de la fenêtre
@@ -570,8 +587,8 @@ input[type="checkbox"] {
   padding: 0.125rem 0.5rem;
 }
 
-/* Le volet : l'idée choisie, les idées retirées, ou le journal du fonds. Les deux derniers
-   portent une liste en fenêtre, qui défile seule. */
+/* Le volet : l'idée choisie, les idées retirées, le journal du fonds, ou l'import d'un dossier.
+   Les idées retirées et le journal portent une liste en fenêtre, qui défile seule. */
 .volet {
   flex: 1 1 20rem;
   min-width: 0;
@@ -667,4 +684,118 @@ input[type="checkbox"] {
 .puces span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* Le volet de l'import : le dossier choisi, ses fichiers par nature et la place ; puis chaque
+   dossier, en cadre, sa légende son chemin. Une proposition s'écrit en italique, précédée de « ~ »
+   et dite « en attente » : ni l'italique ni une couleur ne la disent seuls. Les noms longs passent
+   à la ligne, et les choix aussi, à 200 %. */
+.nom-du-dossier,
+.dossier legend {
+  overflow-wrap: anywhere;
+}
+
+.dossier {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  margin: 0;
+  border: 1px solid #000;
+  padding: 0.25rem 0.5rem;
+}
+
+.proposition {
+  font-style: italic;
+}
+
+/* Après l'import, le choix d'origine d'un dossier passe sous son chemin et son bouton. */
+.dossiers-de-l-import li {
+  flex-wrap: wrap;
+}
+
+.dossiers-de-l-import .reglage,
+.dossiers-de-l-import li > div {
+  flex-basis: 100%;
+}
+
+/* Les captations de l'idée, dans son volet : chacune sous un filet, son titre, ses lignes en
+   mots, un fait absent écrit « — », puis son écoute, ou le constat d'une prise que l'appareil ne
+   sait pas jouer ; un texte versé se lit tel quel ; une prise en stems, chaque stem en retrait,
+   sous un filet en tirets. Le type d'un stem ne se dit jamais par son seul glyphe : « ~ » et
+   l'italique montrent une proposition en attente, et un lecteur d'écran lit « en attente ». Les
+   noms longs passent à la ligne, à 200 % comme à 100 %. */
+.captations,
+.stems {
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.captation,
+.stem {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  border-top: 1px solid #000;
+  padding-top: 0.25rem;
+}
+
+.stem {
+  margin-left: 0.75rem;
+  border-top-style: dashed;
+}
+
+.captation .puces,
+.captation .stems {
+  align-self: stretch;
+}
+
+.captation li {
+  overflow-wrap: anywhere;
+}
+
+.volet h4,
+.volet h5 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.captation audio {
+  max-width: 100%;
+}
+
+.choix-du-type {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.texte-verse {
+  align-self: stretch;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #000;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Un texte que lit un lecteur d'écran, et que l'écran ne montre pas : le nom accessible du type
+   d'un stem, que l'écran montre par son texte. */
+.lecteur-seul {
+  display: inline-block;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

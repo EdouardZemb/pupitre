@@ -1,5 +1,5 @@
-//! La boîte d'idées : son en-tête, ses critères, ses requêtes enregistrées et sa liste en
-//! fenêtre.
+//! La boîte d'idées : son en-tête, ses critères, ses requêtes enregistrées, ses gestes, dont
+//! « Importer un dossier… », et sa liste en fenêtre.
 
 use commandes::{LigneDeLaBoite, RequeteEnregistree};
 use leptos::html;
@@ -25,11 +25,12 @@ use super::requetes::{
     enregistrer_possible, texte_de_la_requete,
 };
 use super::textes::{
-    CONTENUS, ORDRES, cle_de_la_ligne, date_locale, etat_de_la_ligne, etiquette_du_choix,
-    etiquette_ecrite, etiquettes_a_choisir, etiquettes_de_la_ligne, libelle_d_annulation,
-    nom_de_la_ligne, page_du_fonds_vide, provenance_de_la_ligne, texte_de_la_ligne,
+    CONTENUS, ORDRES, PageDuFondsVide, cle_de_la_ligne, date_locale, etat_de_la_ligne,
+    etiquette_du_choix, etiquette_ecrite, etiquettes_a_choisir, etiquettes_de_la_ligne,
+    libelle_d_annulation, nom_de_la_ligne, page_du_fonds_vide, provenance_de_la_ligne,
+    texte_de_la_ligne,
 };
-use super::volets::{VoletDeLIdee, VoletDesRetirees, VoletDuJournal};
+use super::volets::{VoletDeLIdee, VoletDeLImport, VoletDesRetirees, VoletDuJournal};
 
 /// Les choix en ligne d'un critère de la requête en cours, de groupe `groupe`, un par libellé de
 /// son tableau `tableau` (`CONTENUS`, `DUREES`, `ETATS`, `PROVENANCES`), dans son ordre : le choix
@@ -89,7 +90,8 @@ fn champ_de_date(libelle: &'static str, valeur: RwSignal<String>) -> impl IntoVi
 /// critère, la ramène au début. La liste suit son défilement et la taille de la fenêtre de
 /// l'application, jamais une minuterie (I18) : chaque ligne a la hauteur fixe `--ligne`, que
 /// l'étalon de la boîte mesure (`Etalon::Boite`) ; la piste a la hauteur de toutes les lignes, et
-/// seules celles de la fenêtre lue s'y posent, à leur rang. Chaque contrôle est un bouton, une case
+/// seules celles de la fenêtre lue s'y posent, à leur rang ; au-dessus, les titres des colonnes,
+/// cachés aux lecteurs d'écran, passent à la ligne à 200 %. Chaque contrôle est un bouton, une case
 /// ou un champ, nommé ; le focus suit les volets (`Cible`), entre dans une liste sur une ligne
 /// entièrement vue (`entrer_dans_la_liste`), et revient à la ligne qui l'a perdu quand la fenêtre
 /// se pose (`rendre_le_focus_perdu`).
@@ -111,6 +113,8 @@ pub fn BoiteDIdees(etat: Etat, boite: EtatDeLaBoite) -> impl IntoView {
         titre_de_l_idee: NodeRef::new(),
         titre_des_retirees: NodeRef::new(),
         titre_du_journal: NodeRef::new(),
+        bouton_de_l_import: NodeRef::new(),
+        titre_de_l_import: NodeRef::new(),
     };
     // Montés, la liste et l'étalon de la boîte donnent la fenêtre à lire. Chaque changement de la
     // requête en cours, son texte dans l'en-tête ou un critère, ramène la liste au début et la
@@ -135,9 +139,11 @@ pub fn BoiteDIdees(etat: Etat, boite: EtatDeLaBoite) -> impl IntoView {
             Cible::ListeDesRetirees => ecran.liste_des_retirees.get().map(Into::into),
             Cible::BoutonDesRetirees => ecran.bouton_des_retirees.get().map(Into::into),
             Cible::BoutonDuJournal => ecran.bouton_du_journal.get().map(Into::into),
+            Cible::BoutonDeLImport => ecran.bouton_de_l_import.get().map(Into::into),
             Cible::TitreDeLIdee => ecran.titre_de_l_idee.get().map(Into::into),
             Cible::TitreDesRetirees => ecran.titre_des_retirees.get().map(Into::into),
             Cible::TitreDuJournal => ecran.titre_du_journal.get().map(Into::into),
+            Cible::TitreDeLImport => ecran.titre_de_l_import.get().map(Into::into),
             // Chaque ligne résout la sienne (`focus_de_la_ligne`).
             Cible::Ligne { .. } => return,
         };
@@ -160,7 +166,9 @@ pub fn BoiteDIdees(etat: Etat, boite: EtatDeLaBoite) -> impl IntoView {
     });
     // `Ctrl+Z`, hors d'un champ de texte, annule le dernier geste de tri tant que la boîte se
     // montre ; une touche tenue ne le répète pas. Échap ferme le volet ouvert (`echap_ferme`), sauf
-    // dans la recherche de l'en-tête, où le navigateur vide le champ, et pendant une composition.
+    // dans la recherche de l'en-tête, où le navigateur vide le champ, et pendant une composition ;
+    // celui de l'import, tant que l'import se conduit, ne se ferme pas (`cible_de_fermeture`) :
+    // Échap n'y fait rien.
     let ecouteur = window_event_listener(leptos::ev::keydown, move |ev| {
         if !ev.repeat() && ctrl_z_annule(&ev.key(), ev.ctrl_key(), dans_un_champ_de_texte(&ev)) {
             ev.prevent_default();
@@ -293,8 +301,11 @@ pub fn BoiteDIdees(etat: Etat, boite: EtatDeLaBoite) -> impl IntoView {
     let retirees_ouvertes = move || boite.volet.with(|volet| *volet == Volet::Retirees);
     let journal_ouvert = move || boite.volet.with(|volet| *volet == Volet::Journal);
     let idee_ouverte = move || boite.volet.with(|volet| matches!(volet, Volet::Idee(_)));
+    let import_ouvert = move || boite.volet.with(|volet| *volet == Volet::Import);
     // La page du fonds vide : aucune idée interrogée (`page_du_fonds_vide`), lue au moins une fois.
-    let fonds_vide = move || {
+    // Elle ne se redessine que si elle change : son bouton « Importer un dossier… » garde le focus
+    // d'une relecture à l'autre.
+    let fonds_vide = Memo::new(move |_| {
         let considerees = boite.lue.with(|lue| {
             lue.as_ref()
                 .map(|lue| lue.vue.assiette_du_compte.considerees)
@@ -303,7 +314,7 @@ pub fn BoiteDIdees(etat: Etat, boite: EtatDeLaBoite) -> impl IntoView {
             .etat_du_fonds
             .with(|fonds| fonds.as_ref().is_some_and(|f| f.lecture_seule.is_some()));
         page_du_fonds_vide(considerees, lecture_seule)
-    };
+    });
     let total = move || {
         boite
             .lue
@@ -519,6 +530,14 @@ pub fn BoiteDIdees(etat: Etat, boite: EtatDeLaBoite) -> impl IntoView {
                     >
                         "Journal du fonds"
                     </button>
+                    <button
+                        type="button"
+                        node_ref=ecran.bouton_de_l_import
+                        aria-controls=move || import_ouvert().then_some("volet-de-l-import")
+                        on:click=move |_| ecran.importer_un_dossier()
+                    >
+                        "Importer un dossier…"
+                    </button>
                 </div>
             </div>
             <div class="boite-corps">
@@ -535,19 +554,31 @@ pub fn BoiteDIdees(etat: Etat, boite: EtatDeLaBoite) -> impl IntoView {
                         <span class="cocher">"Relier"</span>
                     </div>
                     {move || {
-                        fonds_vide()
-                            .map(|[constat, suite]| {
+                        fonds_vide
+                            .get()
+                            .map(|PageDuFondsVide { constats: [constat, suite], importer }| {
                                 view! {
                                     <div class="fonds-vide">
                                         <p>{constat}</p>
                                         <p>{suite}</p>
+                                        {importer
+                                            .then(|| {
+                                                let importer = move |_| ecran.importer_un_dossier();
+                                                view! {
+                                                    <div class="gestes">
+                                                        <button type="button" on:click=importer>
+                                                            "Importer un dossier…"
+                                                        </button>
+                                                    </div>
+                                                }
+                                            })}
                                     </div>
                                 }
                             })
                     }}
                     <div
                         class="liste"
-                        class:cachee=move || fonds_vide().is_some()
+                        class:cachee=move || fonds_vide.with(Option::is_some)
                         tabindex="0"
                         role="region"
                         aria-label="Idées de la boîte"
@@ -577,15 +608,18 @@ pub fn BoiteDIdees(etat: Etat, boite: EtatDeLaBoite) -> impl IntoView {
                 <Show when=journal_ouvert>
                     <VoletDuJournal ecran=ecran />
                 </Show>
+                <Show when=import_ouvert>
+                    <VoletDeLImport ecran=ecran />
+                </Show>
             </div>
         </main>
     }
 }
 
 /// Une ligne de la boîte, de rang `index` dans la fenêtre lue : un bouton qui ouvre le volet de
-/// l'idée et montre ses cases (la date, le texte coupé sur une ligne, les étiquettes, la durée,
-/// l'état, la provenance), puis la case à cocher pour relier. Choisie, son bouton le dit
-/// (`aria-current`), en gras.
+/// l'idée et montre ses cases (la date, le texte, ou sans texte « Fichier : <nom> », coupé sur une
+/// ligne, les étiquettes, la durée, l'état, la provenance), puis la case à cocher pour relier,
+/// nommée de même (`texte_de_la_ligne`). Choisie, son bouton le dit (`aria-current`), en gras.
 fn ligne_de_la_boite(
     ecran: Ecran,
     index: ReadSignal<usize>,

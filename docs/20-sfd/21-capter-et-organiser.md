@@ -123,6 +123,13 @@ la notice qu'Android impose pendant un enregistrement au premier plan (I29).
   annulation faite, un second « annuler » est refusé, et le dit. Un geste refusé ne change
   pas ce qu'annuler vise, et une clé en conflit avant le geste revient à sa seule valeur
   présentée. Une capture faite par erreur ne s'annule pas : elle se retire.
+- À l'établi, Sacha choisit les captations à regrouper, d'une ou de plusieurs idées, par la
+  case « À regrouper » de chacune, puis les fait venir par « Regrouper ici (N) », dans le
+  volet de l'idée qui les reçoit : un regroupement par captation choisie que cette idée ne
+  porte pas encore, chacun un geste de tri, un à la fois. Annuler ne défait donc que le
+  dernier, celui de la dernière captation ; une idée qu'un regroupement d'avant a vidée reste
+  retirée, et se rétablit depuis les idées retirées. « Vider les choix » oublie les
+  captations choisies, sans rien écrire.
 - Promouvoir crée l'objet, y rassemble la matière de l'idée (sa prise devient la première
   prise), et **garde l'idée**, reliée à ce qu'elle est devenue.
 - La boîte se range par date, étiquette, durée, état (reliée ou non) et provenance (captée ou
@@ -209,7 +216,18 @@ destructrice explicite.
   (« Démos »), venue d'un import sans rapport avec le dossier choisi, comprise ; elle ne
   s'applique jamais seule.
 - **Avant de rien verser**, Sacha fait ses déclarations, dossier par dossier, et Pupitre
-  compare la taille à verser à la place libre.
+  compare la taille à verser à la place libre. L'import part de « Importer un dossier… »,
+  dans la boîte d'idées ou sur la page d'un fonds vide : la boîte de dossier du système
+  choisit le dossier, et la fermer sans choisir ne fait rien. L'**écran de l'import** montre
+  le dossier inspecté, ses fichiers par nature (audio, MIDI, texte, ignorés), la taille à
+  verser et la place libre, ou ce qui manque ; puis chaque dossier, ce que Pupitre en
+  propose, en attente, et ses déclarations : jeu de stems, s'il porte un fichier audio, et
+  origine. « Verser » envoie les déclarations, puis verse les fichiers un à un, chaque jeu
+  ensuite, et clôt l'import ; l'écran en dit l'**avancée**, en fichiers versés sur le nombre
+  à verser, et « Arrêter » l'arrête entre deux versements ; l'écran dit alors « L'import
+  s'est arrêté ; il reste ouvert : rechoisir son dossier le reprend, s'il a déjà versé un
+  fichier sous son nom ; sinon, le prochain import le clôt. » Clos, l'écran montre son
+  rapport.
 - Un fonds en **lecture seule** refuse l'import entier, dès l'inspection, avant toute
   captation. Une captation se verse toujours : c'est la règle d'une capture
   ([CAP-01](#cap-01--capter-en-un-geste)), non d'un import.
@@ -221,8 +239,11 @@ destructrice explicite.
 - Un dossier que Sacha déclare **jeu de stems** devient une seule prise, la
   **prise en stems** : chaque fichier audio en est un stem, et le MIDI qui porte son nom
   l'accompagne. Pupitre propose de déclarer ainsi un dossier dont au moins deux fichiers WAV
-  ont la même durée, sans jamais le faire d'office. Le type d'un stem (voix, batterie,
-  basse…) se propose d'après son nom, et se décide d'un geste.
+  ont la même durée, sans jamais le faire d'office : l'écran de l'import dit la proposition,
+  en attente (« ~ jeu de stems proposé, en attente »), et seul le choix de Sacha déclare le
+  jeu. Le type d'un stem (voix, batterie, basse…) se propose d'après son nom, et se décide
+  d'un geste : garder le type proposé, ou en choisir un parmi les douze, que « Choisir ce
+  type » envoie.
 - Sacha peut déclarer l'**origine** d'un dossier versé, à l'import ou plus tard : de sa
   main, ou produite par un générateur externe, qu'il nomme. Elle vaut pour ses
   sous-dossiers, sauf ceux qu'il déclare à part. Plus tard, elle porte sur une prise, un
@@ -256,11 +277,16 @@ destructrice explicite.
 - Un **rapport d'import** compte les fichiers vus, versés, dédoublonnés, illisibles et
   ignorés, avec leurs octets, et, parmi les versés, les fichiers sans nom, dont le nom ne
   s'écrit pas en UTF-8 ; il se fige en captation à la fin de l'import, et l'opération
-  nommée qui clôt l'import le nomme. On vérifie un import par la comparaison des comptes,
-  jamais par l'absence de message d'erreur.
-- Une prise versée s'écoute par la **lecture simple** de l'appareil, stem par stem pour une
-  prise en stems. Une prise qu'elle ne sait pas jouer montre ses faits et « lecture
-  impossible sur cet appareil », sans erreur.
+  nommée qui clôt l'import le nomme. L'écran de l'import le montre alors, compte par compte,
+  sans identifiant ni empreinte. On vérifie un import par la comparaison des comptes, jamais
+  par l'absence de message d'erreur.
+- Une prise versée s'écoute par la **lecture simple** de l'appareil, une prise ou un stem à
+  la fois : chaque prise, et chaque stem d'une prise en stems, a sa propre lecture, et une
+  prise en stems ne s'écoute qu'en ses stems ; les jouer ensemble relève de l'écoute de
+  contrôle ([ADR-024](../adr/adr-024-import-d-un-fonds.md)). Une prise ou un stem qu'elle ne
+  sait pas jouer, d'un format que l'appareil ne dit pas lire, ou dont la lecture échoue,
+  montre ses faits et « Lecture impossible sur cet appareil. », sans erreur. Un MIDI versé
+  ne s'écoute pas ; un texte versé se lit tel quel, à la demande.
 
 **Ne fait pas** — ne renomme pas, ne convertit pas, ne normalise pas le volume, ne décide
 aucune valeur ; ne déplie aucune archive, ne lit aucune métadonnée de générateur, ne déduit
@@ -280,10 +306,11 @@ aucune origine.
   Pupitre, un dossier qui le contient ou qui s'y trouve, ne se verse pas. Un fichier changé
   depuis l'inspection, que disent sa taille ou sa marque de dernière écriture, arrête
   l'import, qui le nomme.
-- Import interrompu : à l'ouverture suivante, le bandeau dit qu'un import est resté ouvert ;
-  rechoisir le même dossier le reprend, sous le même identifiant, dès qu'il a posé un nom
-  d'origine, et son rapport est celui d'un import fait d'une traite. L'import est
-  idempotent.
+- Import interrompu : à l'ouverture suivante, hors de la lecture seule, le bandeau dit qu'un
+  import est resté ouvert ; rechoisir le même dossier le reprend, sous le même identifiant,
+  dès qu'il a posé un nom d'origine, et son rapport est celui d'un import fait d'une traite.
+  L'écran de la reprise montre les déclarations de l'import repris, sans choix : elles
+  valent telles quelles. L'import est idempotent.
 - Stem sans MIDI : un état normal ([ADR-006](../adr/adr-006-le-partiel-est-normal.md)), que
   le rapport ne compte pas comme une erreur.
 - Place insuffisante : rien n'est versé, et Pupitre dit la taille à verser et ce qui manque.
@@ -320,8 +347,8 @@ aucune origine.
     *alors* aucun des deux n'est ouvert, et le rapport les compte parmi les ignorés, avec
     leurs octets.
 12. *Étant donné* une prise que la lecture simple de l'appareil ne sait pas jouer, *quand*
-    Sacha l'écoute, *alors* l'établi montre ses faits et « lecture impossible sur cet
-    appareil », et aucune erreur.
+    Sacha l'écoute, *alors* l'établi montre ses faits et « Lecture impossible sur cet
+    appareil. », et aucune erreur.
 13. *Étant donné* une taille à verser plus grande que la place libre, *quand* Sacha importe
     le dossier, *alors* rien n'est versé, et Pupitre dit la taille à verser et ce qui
     manque.

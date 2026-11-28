@@ -86,12 +86,16 @@ Northbound › Refrain › Phrase 2`), et un retour remonte d'un cran sans perdr
 Le fil d'Ariane et le zoom viennent avec les échelles d'INC-2. Au lot 1 d'INC-1, l'établi
 n'a que le fonds et la table, qu'« Afficher » choisit dans l'en-tête de l'établi. Il s'ouvre
 sur le fonds, et chercher depuis la table fait passer au fonds, dont la boîte d'idées montre
-la réponse. Échap ferme le volet ouvert, celui de l'idée, des idées retirées ou du journal du
-fonds, le focus rendu comme par « Fermer ». Sans volet ouvert, ou pendant une composition,
-rien ne se ferme et le focus ne bouge pas ; dans la recherche, Échap garde son sens du
-navigateur, qui vide le champ, et ne ferme aucun volet. Hors d'un champ de texte, `/` porte
-le focus dans la recherche, du fonds comme de la table, sans s'y écrire ; dans un champ, il
-s'écrit.
+la réponse. L'import d'un dossier part de la boîte d'idées : de son en-tête, par « Importer
+un dossier… », parmi ses gestes, ou de la page d'un fonds vide, hors de la lecture seule ;
+il ouvre la boîte de dossier du système, puis le volet de l'import ([§ 3.1](#31-le-fonds)).
+Échap ferme le volet ouvert, celui de l'idée, des idées retirées, du journal du fonds ou de
+l'import, le focus rendu comme par « Fermer » ; tant que l'import se conduit, le volet de
+l'import ne se ferme pas, et Échap n'y fait rien. Sans volet ouvert, ou pendant une
+composition, rien ne se ferme et le focus ne bouge pas ; dans la recherche, Échap garde son
+sens du navigateur, qui vide le champ, et ne ferme aucun volet. Hors d'un champ de texte,
+`/` porte le focus dans la recherche, du fonds comme de la table, sans s'y écrire ; dans un
+champ, il s'écrit.
 
 | Geste de zoom | 💻 Établi | 📱 Carnet |
 |---|---|---|
@@ -114,7 +118,7 @@ sont dessinées en noir et blanc à dessein : ce qui se lit sans couleur se lira
 | Zone | Contenu |
 |---|---|
 | En-tête de l'établi | Recherche ; état de synchronisation (« Sans nœud · aucune archive » avant toute archive complète, « Sans nœud · archive du 3 nov. » tant qu'aucun nœud n'est appairé, puis « À jour · il y a 2 min », ou « Hors ligne · 3 captations à envoyer », [§ 31 · 4.3](31-persistance-et-synchronisation.md#43-létat-visible-de-la-synchronisation)) ; « Afficher » : Fonds ou Table |
-| Boîte d'idées | Le nombre d'idées non reliées, **sans** compteur d'ancienneté ni alerte (N2) ; la liste, réponse de la requête en cours, et ses critères ([CAP-06](20-sfd/21-capter-et-organiser.md#cap-06--interroger-le-fonds)) ; les requêtes enregistrées ; les idées retirées et le journal du fonds, chacun à un geste ; dans un fonds vide, la page qui le dit ([CAP-07](20-sfd/21-capter-et-organiser.md#cap-07--voir-le-fonds)) |
+| Boîte d'idées | Le nombre d'idées non reliées, **sans** compteur d'ancienneté ni alerte (N2) ; la liste, réponse de la requête en cours, et ses critères ([CAP-06](20-sfd/21-capter-et-organiser.md#cap-06--interroger-le-fonds)) ; les requêtes enregistrées ; les idées retirées, le journal du fonds et « Importer un dossier… », chacun à un geste ; à droite de la liste, le volet de l'idée, ses captations comprises, celui des idées retirées, du journal du fonds ou de l'import ; dans un fonds vide, la page qui le dit, et qui propose d'importer hors de la lecture seule ([CAP-07](20-sfd/21-capter-et-organiser.md#cap-07--voir-le-fonds)) |
 | Morceaux | Une ligne par morceau : titre, statut, tonalité, tempo, durée engendrée, **maturité** par dimension, part d'origine à la demande |
 | Albums | Leurs ordres, leur ordre retenu, leur cardinal **engendré** |
 
@@ -123,10 +127,97 @@ l'en-tête de l'établi : ce n'est pas une zone du fonds, et l'état de synchron
 pas un ([glossaire](80-glossaire.md)). Au lot 1 d'INC-1, la vue du fonds n'a que l'en-tête de
 l'établi et la boîte d'idées : les morceaux et les albums attendent INC-2 et INC-5, les
 captations à envoyer le nœud du lot 3, et la santé du nœud le lot 4
-([§ 40 · 9](40-architecture.md#9-trajectoire-de-construction)). Une ligne de la liste date son
-idée sans heure (« 3 nov. 2026 ») et ouvre l'idée entière ; elle ne marque pas le mot trouvé.
-Une ligne du journal du fonds a la hauteur fixe de trois lignes de texte, où son message passe
-à la ligne : il ne se coupe qu'au-delà de la troisième.
+([§ 40 · 9](40-architecture.md#9-trajectoire-de-construction)).
+
+Une ligne de la liste date son idée sans heure (« 3 nov. 2026 ») et ouvre l'idée entière ;
+elle ne marque pas le mot trouvé. Une idée sans texte s'y nomme « Fichier : » suivi du
+premier nom vu de sa première captation, écrit comme texte (« Fichier : Démos/Démo d'hiver
+2 - 01_06_2015 18.42.m4a »), dans sa case comme dans le nom de sa ligne. Les titres des
+colonnes passent à la ligne quand la place manque, à 200 % comme sur un écran étroit, la
+rangée des titres grandissant avec eux ; les cases d'une ligne gardent leur coupe. Une ligne
+du journal du fonds a la hauteur fixe de trois lignes de texte, où son message passe à la
+ligne : il ne se coupe qu'au-delà de la troisième.
+
+**Le volet de l'import**
+([CAP-03](20-sfd/21-capter-et-organiser.md#cap-03--importer-un-fonds-existant)). « Importer
+un dossier… » ouvre la boîte de dossier du système, au-dessus de l'établi ; fermée sans
+choix, rien ne change, et un refus, comme le dossier de Pupitre ou un fonds en lecture
+seule, va au bandeau. Le dossier inspecté ouvre le volet, à droite de la liste, son titre,
+« Importer un dossier », prenant le focus. Le volet dit le nom du dossier, ses fichiers par
+nature (« 83 fichiers : 77 audio, 2 MIDI, 2 textes, 2 ignorés ») et « À verser : 0,1 Go ;
+place libre : 12,3 Go » ; si la place manque, il dit ce qui manque, et « Verser » ne s'offre
+pas. Puis chaque dossier, dans un cadre : son chemin, ou « Le dossier versé », le nombre de
+ses fichiers audio (« 3 fichiers audio »), et ses propositions, en italique avec `~` :
+« ~ jeu de stems proposé, en attente », qui ne coche rien (CAP-03 · 8), et la déclaration
+d'un import précédent (« ~ Jeu de stems, déclaré à l'import précédent, en attente »), que
+« Reprendre cette déclaration » pose sur le choix. Ses déclarations : la case « Jeu de
+stems », s'il a un fichier audio, et « Origine : », « Aucune origine », « De la main de
+Sacha » ou « Générée par », avec « Nom du générateur », qui offre les noms des générateurs
+du fonds. « Verser » refuse au bandeau un nom de générateur vide, avant tout envoi (« Le nom
+du générateur est vide. ») ; sinon, il envoie les déclarations, puis verse les fichiers un à
+un, chaque réponse attendue avant le suivant, puis chaque jeu, puis clôt l'import.
+
+L'avancée se dit dans une région de statut, tous les dix fichiers versés, au dernier et à
+l'arrêt (« 10 fichiers versés sur 25 »), sans minuterie : chaque réponse la fait avancer.
+« Arrêter » arrête l'import entre deux versements, et le volet dit « L'import s'est arrêté ;
+il reste ouvert : rechoisir son dossier le reprend, s'il a déjà versé un fichier sous son
+nom ; sinon, le prochain import le clôt. ». Pendant l'import, « Fermer » reste visible,
+marqué désactivé (`aria-disabled`), ni lui ni Échap ne ferment rien, et « Importer un
+dossier… » ramène le volet, sans inspecter ; un autre volet peut s'ouvrir, et l'import
+continue. Clos, le volet montre « Rapport d'import », une ligne par compte (« Vus : 80
+fichiers, 83 009 octets », « Versés : … », « Dédoublonnés : … », « Illisibles, parmi les
+versés : … », « Ignorés : … », « Sans nom, parmi les versés : 2 fichiers, … (les fichiers
+n° 4 et 9) », « Origines changées : 2 »), sans identifiant ni empreinte, puis « Origine des
+dossiers », où chaque dossier offre « Déclarer l'origine de ce dossier… ». La boîte et
+l'état du fonds se relisent une fois, à la clôture. Un import qui s'arrête sans clôture, par
+« Arrêter » ou sur un versement refusé, après au moins un versement accepté, les relit aussi
+une fois, à l'arrêt : les idées nées paraissent sans attendre une clôture.
+
+**La reprise, et l'import resté ouvert ailleurs.** Le dossier d'un import resté ouvert, s'il
+le reprend, dit « Cet import reprend celui resté ouvert : les fichiers déjà versés ne se
+relisent pas. », puis une ligne par déclaration de l'import repris, son dossier puis ses
+parts (« Jeu de stems, déclaré à l'ouverture de cet import »), sans choix : « Verser » les
+renvoie telles quelles. Un dossier qui ne le reprend pas dit « Un import est resté ouvert,
+que ce dossier ne reprend pas : verser celui-ci le clôt, avec ce qu'il a versé. ». À
+l'ouverture du fonds, hors de la lecture seule, le bandeau dit « Un import est resté
+ouvert : rechoisir son dossier le reprend, s'il a déjà versé un fichier sous son nom ;
+sinon, le prochain import le clôt. ».
+
+**Les captations d'une idée**
+([CAP-03](20-sfd/21-capter-et-organiser.md#cap-03--importer-un-fonds-existant)). Le volet de
+l'idée montre, sous ses liens, « Captations », puis chaque captation, sa ligne : son
+titre, sa sorte et son format (« Prise · wav », « Prise en stems · 3 stems », « MIDI versé ·
+smf1 », « Texte versé · chordpro ») ; « Nom d'origine : », son premier nom vu, « Autres
+noms : » et « Origine : » (« Origine : de la main de Sacha », « Origine : générée par
+Atelier inventé ») ; puis ses faits, en mots, `—` pour un fait absent (« Format : wav »,
+« Durée : 0:01 », « Canaux : 2 », « Fréquence : 44 100 Hz », « Bits : 16 »). Une prise
+s'écoute par la lecture simple, son lecteur nommé par son premier nom vu (« Écouter
+« Démos/Démo 1.wav » »), ou dit « Lecture impossible sur cet appareil. », sans erreur ni
+bandeau. Une prise en stems montre chaque stem en retrait, sous un filet en tirets : il
+s'écoute seul et dit son type, « ~ voix » en italique, « ⇣ voix » ou « voix » (§ 4.2), puis
+son MIDI (« MIDI du stem : »). Un texte versé offre « Lire le texte », qui le montre tel
+quel, ou « Ce texte versé est illisible. ». D'une idée non retirée, chaque captation offre
+aussi « Déclarer l'origine… » et la case « À regrouper », et chaque stem « Garder », tant
+que son type est en attente, la liste « Choisir le type », de douze libellés, et « Choisir
+ce type », qui envoie le choix : une flèche du clavier dans la liste n'envoie rien. Une
+captation garde son lecteur quand son idée se relit : un geste ne coupe pas son écoute, et
+le focus reste dans sa ligne.
+
+**Le regroupement**
+([CAP-02](20-sfd/21-capter-et-organiser.md#cap-02--trier-la-boîte-didées)).
+Cochée, la case « À regrouper » ajoute sa captation aux choix, qui peuvent venir de
+plusieurs idées. Le volet d'une idée non retirée offre alors, dès qu'une captation est
+choisie, « Vider les choix », qui les vide sans rien envoyer au fonds, et, s'il en est
+qu'elle ne porte pas encore, « Regrouper ici (N) », N leur nombre. Il envoie un regroupement
+par captation, un à la fois ; un refus va au bandeau et arrête les suivants. Dessous, le
+volet dit « Annuler ne défait que le dernier regroupement : celui de la dernière
+captation. » : « Annuler » ne rend que la dernière captation de « Regrouper ici (N) » à son
+idée, rétablie si le regroupement l'avait vidée, et les idées que les autres ont vidées
+restent retirées, chacune se rétablissant depuis « Idées retirées ». Après un regroupement
+sans refus, les choix se vident tous ; après un refus, seules restent les captations non
+regroupées. Au retrait d'une idée, ses captations quittent les choix ; celles de l'idée du
+volet, relue retirée, par « Annuler » ou autrement, en sortent de même. La boîte se relit
+une fois, à la fin.
 
 ### 3.2 Le morceau — la frise
 
@@ -270,6 +361,12 @@ de l'appareil, pas d'une valeur
 | Suggérée, acceptée | `✦` | « venu d'une piste » |
 | Importée, acceptée | `⇣` | « venu d'un fichier » |
 | Retouchée | `↺` | « issu d'un autre élément » |
+
+Au lot 1 d'INC-1, le type d'un stem en est le premier exemple
+([§ 30 · 8.1](30-modele-de-domaine.md#81-la-provenance)) : proposé d'après son nom, en
+attente, il se lit « ~ voix », en italique, sans glyphe ; gardé, « ⇣ voix », un élément
+importé accepté ; choisi, « voix », une saisie. Un lecteur d'écran entend « voix, en
+attente », « voix, venu d'un fichier » ou « voix » : ni `~` ni `⇣` ne disent rien seuls.
 
 Une proposition en attente ne porte aucun de ces glyphes : `◇`, `✦` et `⇣`
 n'apparaissent qu'une fois la proposition gardée. `✎` n'est pas un glyphe de provenance :

@@ -126,6 +126,16 @@ impl Bandeau {
         }
     }
 
+    /// Ajoute l'avertissement d'une unité de l'import après ceux d'avant, sans les vider, ni le
+    /// refus (balayage Q5) : passé par `apres_un_geste(Ok)`, qui les vide, l'avertissement d'une
+    /// unité effacerait ceux de la précédente. Déjà dans le message, il ne s'ajoute pas : un
+    /// avertissement du stockage, répété à chaque écriture d'un import, ne s'y dit qu'une fois.
+    pub fn ajouter_un_avertissement(&mut self, avertissement: String) {
+        if !self.avertissements.contains(&avertissement) {
+            self.avertissements.push(avertissement);
+        }
+    }
+
     /// Ferme le refus ou les avertissements ; l'état ne se ferme pas.
     pub fn fermer(&mut self, source: Source) {
         match source {
@@ -417,6 +427,69 @@ mod tests {
         );
         bandeau.fermer(Source::Avertissement);
         assert_eq!(bandeau.messages(), Vec::new());
+    }
+
+    #[test]
+    fn les_avertissements_de_deux_unites_restent_tous_les_deux() {
+        // Le refus d'un geste, puis les avertissements de deux unités de l'import : chacun
+        // s'ajoute, sans vider ceux d'avant ni le refus (balayage Q5).
+        let mut bandeau = Bandeau::default();
+        bandeau.apres_un_geste(&Err(refus(Raison::Impossible, "Un refus inventé.")));
+        bandeau.ajouter_un_avertissement("Un avertissement inventé.".to_string());
+        bandeau.ajouter_un_avertissement("Un second avertissement inventé.".to_string());
+        assert_eq!(
+            bandeau.emplacements(),
+            [
+                emplacement(Source::Etat, &[]),
+                emplacement(Source::Refus, &["Un refus inventé."]),
+                emplacement(
+                    Source::Avertissement,
+                    &[
+                        "Un avertissement inventé.",
+                        "Un second avertissement inventé.",
+                    ]
+                ),
+            ]
+        );
+        // L'issue réussie d'un geste, elle, les vide, et le refus avec eux : l'unité suivante
+        // effacerait ainsi l'avertissement de la précédente.
+        bandeau.apres_un_geste(&Ok(None));
+        assert_eq!(bandeau.messages(), Vec::new());
+    }
+
+    #[test]
+    fn un_avertissement_ne_se_repete_pas_dans_le_message() {
+        // Un avertissement du stockage, répété à chaque écriture d'un import : il ne se dit qu'une
+        // fois.
+        let premier = "Un avertissement inventé.";
+        let second = "Un second avertissement inventé.";
+        let mut bandeau = Bandeau::default();
+        bandeau.ajouter_un_avertissement(premier.to_string());
+        bandeau.ajouter_un_avertissement(premier.to_string());
+        assert_eq!(
+            bandeau.emplacements()[Source::Avertissement.rang()],
+            emplacement(Source::Avertissement, &[premier])
+        );
+        // Deux avertissements différents : les deux, dans leur ordre d'arrivée ; le premier, qui
+        // revient, ne se redit pas.
+        bandeau.ajouter_un_avertissement(second.to_string());
+        bandeau.ajouter_un_avertissement(premier.to_string());
+        assert_eq!(
+            bandeau.messages(),
+            vec![message(
+                Source::Avertissement,
+                "Un avertissement inventé. Un second avertissement inventé.",
+                true
+            )]
+        );
+        // Déjà dans le message par l'issue d'un geste, comme celui de l'ouverture d'un import, il
+        // ne s'ajoute pas non plus.
+        bandeau.apres_un_geste(&Ok(Some(premier.to_string())));
+        bandeau.ajouter_un_avertissement(premier.to_string());
+        assert_eq!(
+            bandeau.emplacements()[Source::Avertissement.rang()],
+            emplacement(Source::Avertissement, &[premier])
+        );
     }
 
     #[test]

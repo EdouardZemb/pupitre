@@ -409,6 +409,35 @@ mod tests {
     }
 
     #[test]
+    fn les_titres_des_colonnes_passent_a_la_ligne() {
+        // À 200 %, un titre coupé sur une ligne ne se lisait plus (« Provena… ») : chaque titre des
+        // colonnes, et celui de la case à cocher, passe à la ligne, coupé au besoin au milieu d'un
+        // mot, et la rangée des titres, sans hauteur fixe, grandit avec eux. Les cases d'une ligne
+        // gardent leur coupe, sur une ligne de hauteur fixe.
+        let css = include_str!("../../style.css");
+        for selecteur in [".colonnes .cellules > span", ".colonnes .cocher"] {
+            assert_eq!(
+                declaree(css, selecteur, "white-space"),
+                Some("normal"),
+                "{selecteur}"
+            );
+            assert_eq!(
+                declaree(css, selecteur, "overflow-wrap"),
+                Some("anywhere"),
+                "{selecteur}"
+            );
+            assert_eq!(
+                declaree(css, selecteur, "hyphens"),
+                Some("auto"),
+                "{selecteur}"
+            );
+        }
+        assert_eq!(declaree(css, ".colonnes", "height"), None);
+        assert_eq!(declaree(css, ".cellule", "white-space"), Some("nowrap"));
+        assert_eq!(declaree(css, ".cellule", "text-overflow"), Some("ellipsis"));
+    }
+
+    #[test]
     fn chaque_liste_se_mesure_sur_la_hauteur_de_ses_lignes() {
         // Les lignes de la boîte et des idées retirées ont la hauteur `--ligne`, que mesure
         // l'étalon de la boîte ; celles du journal, la hauteur `--ligne-du-journal`, que mesure
