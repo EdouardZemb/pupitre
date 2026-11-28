@@ -232,6 +232,84 @@ mod tests {
         assert_eq!(a_regrouper_dans(&choisies, &toutes).count(), 0);
     }
 
+    /// Trois prises choisies : A et C de l'idée A, née à l'heure d'été, B de l'idée B.
+    fn trois_prises_choisies() -> Vec<(Captation, i64)> {
+        vec![
+            (prise("prise-a"), 1_792_888_200),
+            (prise("prise-b"), 1_792_918_800),
+            (prise("prise-c"), 1_792_888_200),
+        ]
+    }
+
+    #[test]
+    fn apres_un_regroupement_sans_refus_les_choix_se_vident_tous() {
+        // Sacha choisit A dans l'idée A, et C dans l'idée C, puis « Regrouper ici (1) » dans le
+        // volet de C n'envoie que A. Fait sans refus, il vide tous les choix, C comprise, que la
+        // cible portait déjà : aucun autre volet n'offre plus de la sortir de l'idée assemblée.
+        let choisies = [
+            (prise("prise-a"), 1_792_888_200),
+            (prise("prise-c"), 1_792_918_800),
+        ];
+        assert_eq!(
+            choix_apres_le_regroupement(&choisies, &IssueDuRegroupement::SansRefus),
+            Vec::<(Captation, i64)>::new()
+        );
+    }
+
+    #[test]
+    fn apres_un_refus_seules_restent_les_captations_non_regroupees() {
+        // A regroupée, puis B refusée : le regroupement s'arrête ; A quitte les choix, B et C y
+        // restent, dans l'ordre du choix, chacune avec la naissance de son idée.
+        let issue = IssueDuRegroupement::Refuse {
+            faites: vec![prise("prise-a")],
+        };
+        assert_eq!(
+            choix_apres_le_regroupement(&trois_prises_choisies(), &issue),
+            vec![
+                (prise("prise-b"), 1_792_918_800),
+                (prise("prise-c"), 1_792_888_200),
+            ]
+        );
+        // Refusé dès le premier `Regrouper` : rien ne quitte les choix.
+        let des_le_premier = IssueDuRegroupement::Refuse { faites: Vec::new() };
+        assert_eq!(
+            choix_apres_le_regroupement(&trois_prises_choisies(), &des_le_premier),
+            trois_prises_choisies()
+        );
+    }
+
+    #[test]
+    fn au_retrait_d_une_idee_ses_captations_quittent_les_choix() {
+        // L'idée A, retirée, porte A, C et une prise non choisie : A et C quittent les choix, et
+        // elles seules ; B, d'une autre idée, reste. Le noyau refuserait de les regrouper.
+        let de_l_idee_retiree = [prise("prise-a"), prise("prise-c"), prise("prise-z")];
+        assert_eq!(
+            choix_apres_un_retrait(&trois_prises_choisies(), &de_l_idee_retiree),
+            vec![(prise("prise-b"), 1_792_918_800)]
+        );
+        // Une idée qui ne porte aucune captation choisie ne change rien.
+        assert_eq!(
+            choix_apres_un_retrait(&trois_prises_choisies(), &[prise("prise-z")]),
+            trois_prises_choisies()
+        );
+    }
+
+    #[test]
+    fn une_idee_relue_retiree_quitte_les_choix_meme_par_annuler() {
+        // « Annuler » défait le rétablissement de l'idée A, qui redevient retirée : relue dans le
+        // volet, retirée, elle ôte ses captations des choix, comme à son retrait. Relue non
+        // retirée, elle ne change rien.
+        let de_l_idee_a = [prise("prise-a"), prise("prise-c")];
+        assert_eq!(
+            choix_a_la_relecture(&trois_prises_choisies(), true, &de_l_idee_a),
+            vec![(prise("prise-b"), 1_792_918_800)]
+        );
+        assert_eq!(
+            choix_a_la_relecture(&trois_prises_choisies(), false, &de_l_idee_a),
+            trois_prises_choisies()
+        );
+    }
+
     #[test]
     fn une_touche_tenue_n_envoie_rien() {
         // La première frappe d'`Entrée` envoie le champ ; tenue, la touche se répète sans rien
