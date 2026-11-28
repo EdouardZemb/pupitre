@@ -86,8 +86,11 @@ jobs:
     # 2026-11-22, la PR #51, l'import et le test 13 entier compris, n'a passé qu'à chaud :
     # dix-huit passages verts, le plus long en 4 min 18 s (exécution 44993982995), dont 1 min
     # 47 s pour le fonds de mesure, et 4 min 1 s sur `f6e4e88` (exécution 44998445817) ; le
-    # double du plus long, 8 min 36 s, tient dans le délai. Un délai ne baisse pas, comme le
-    # § 70 · 1 le veut pour la mutation.
+    # double du plus long, 8 min 36 s, tient dans le délai. Le 2026-11-28, la PR #54, le protocole
+    # des captations, l'écran de l'import et la lecture simple compris, n'a passé qu'à chaud :
+    # neuf passages verts, le plus long en 4 min 19 s (exécution 46134533769), et 2 min 57 s sur
+    # `1a5efb5` (exécution 46160510830) ; le double du plus long, 8 min 38 s, tient dans le délai.
+    # Un délai ne baisse pas, comme le § 70 · 1 le veut pour la mutation.
     timeout-minutes: 13
     permissions:
       contents: read
@@ -293,7 +296,11 @@ jobs:
     # 2026-11-16, sur main (exécution 43874992227) (LE-29 de modele-projet). Le job d'une PR
     # mute, au pire, autant ; à chaud, celui de la PR #50 a muté 332 mutants en 35 min 56 s
     # (exécution 44936976403), celui de la PR #47, 245 en 15 min 39 s (exécution 44254030959), et
-    # à froid, celui de la PR #45, 102 en 6 min 23 s (exécution 43775887636).
+    # à froid, celui de la PR #45, 102 en 6 min 23 s (exécution 43775887636). Le 2026-11-28, la
+    # PR #54, le protocole des captations compris, n'a passé qu'à chaud : neuf passages verts, le
+    # plus long en 8 min 4 s (exécution 46148059024), et 59 mutants en 7 min 31 s sur `1a5efb5`
+    # (exécution 46160510830) ; le double du plus long, 16 min 8 s, tient dans le délai. Le
+    # passage complet, le protocole compris, n'y est pas remesuré.
     timeout-minutes: 179
     permissions:
       contents: read
