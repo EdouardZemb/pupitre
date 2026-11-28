@@ -5,6 +5,7 @@
 mod app;
 mod bandeau;
 mod boite;
+mod ecoute;
 mod entete;
 mod export;
 mod import;
