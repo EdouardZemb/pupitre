@@ -33,7 +33,323 @@
 //! sur la source sur fichiers (`stockage::source::SourceSurFichiers`), et affirme ce que l'essai
 //! doit voir ; `cargo test -p stockage` le lance (`test = true`).
 
-fn main() {}
+use std::ffi::OsString;
+use std::fmt;
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+/// La fréquence d'échantillonnage de chaque son, en hertz.
+const FREQUENCE: u32 = 8_000;
+
+/// Les trames d'une note d'une demi-seconde.
+const DEMI_SECONDE: usize = 4_000;
+
+/// Les trames d'une note d'un quart de seconde.
+const QUART_DE_SECONDE: usize = 2_000;
+
+/// Les trames de l'attaque et de l'extinction d'une note (10 ms) : sans elles, chaque note
+/// commencerait et finirait par un clic.
+const BORD: usize = 80;
+
+/// L'amplitude d'une note, autour du repos (128) d'un échantillon non signé de 8 bits.
+const AMPLITUDE: i32 = 90;
+
+/// La mélodie de la voix, une note par demi-seconde : sa hauteur en hertz, et son numéro MIDI,
+/// que `Jeu A/voix.mid` reprend.
+const VOIX: [(u32, u8); 5] = [(392, 67), (440, 69), (494, 71), (523, 72), (494, 71)];
+
+/// 8 000 Hz en flottant étendu de 80 bits, gros-boutiste, tel que le porte le morceau `COMM` d'un
+/// AIFF : l'exposant 16 383 + 12, puis la mantisse 8 000 × 2⁵¹.
+const FREQUENCE_AIFF: [u8; 10] = [0x40, 0x0B, 0xFA, 0, 0, 0, 0, 0, 0, 0];
+
+/// La fin d'une piste MIDI : son delta nul, puis l'événement `FF 2F 00`.
+const FIN_DE_PISTE: &[u8] = b"\x00\xff\x2f\x00";
+
+/// Un ChordPro inventé, en UTF-8.
+const PONT_DU_SOIR: &str = "\
+{title: Pont du soir}
+{comment: un exemple inventé pour l'essai}
+
+[C]Sur le pont du [Am]soir on compte les [F]barques,
+[G]trois qui montent, deux qui des[C]cendent.
+
+{start_of_chorus}
+[F]Le fleuve a son [G]temps, nous a[C]vons le nôtre,
+[F]la rive at[G]tendra en[C]core.
+{end_of_chorus}
+";
+
+/// Un texte inventé, en Latin-1 : `é` y est l'octet `E9`, que l'UTF-8 refuse devant un caractère
+/// ASCII ; l'import le dit illisible.
+const ANCIEN: &[u8] = b"Brouillon d'\xe9t\xe9, \xe0 reprendre.\r\n\
+Id\xe9e : un pont plus court, et la fin en \xab douceur \xbb.\r\n";
+
+/// Un fichier du dossier de l'essai : son chemin dans le dossier, ses octets.
+struct Fichier {
+    chemin: &'static str,
+    octets: Vec<u8>,
+}
+
+/// Pourquoi le dossier ne s'écrit pas.
+#[derive(Debug)]
+enum Echec {
+    /// Le dossier existe et n'est pas vide : rien n'y est écrit.
+    NonVide,
+    /// Le disque a refusé une lecture ou une écriture, sur ce chemin.
+    Disque(PathBuf, io::Error),
+}
+
+impl fmt::Display for Echec {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Echec::NonVide => write!(
+                f,
+                "Ce dossier existe et n'est pas vide : rien n'y est écrit."
+            ),
+            Echec::Disque(chemin, erreur) => {
+                write!(f, "{} : le disque a refusé, {erreur}.", chemin.display())
+            }
+        }
+    }
+}
+
+/// Les échantillons d'une suite de notes, `trames` chacune, non signés, 128 au repos : chaque note
+/// une onde triangulaire de sa hauteur, en hertz, dont la phase se tient en entiers sur 32 bits,
+/// et qui monte puis s'éteint en `BORD` trames.
+fn notes(hauteurs: &[u32], trames: usize) -> Vec<u8> {
+    let mut echantillons = Vec::with_capacity(hauteurs.len() * trames);
+    for &hauteur in hauteurs {
+        let pas = ((u64::from(hauteur) << 32) / u64::from(FREQUENCE)) as u32;
+        let mut phase: u32 = 0;
+        for rang in 0..trames {
+            let haut = (phase >> 16) as i32;
+            let triangle = if haut < 32_768 { haut } else { 65_535 - haut };
+            let centre = 2 * triangle - 32_767;
+            let bord = rang.min(trames - 1 - rang).min(BORD) as i32;
+            let amplitude = AMPLITUDE * bord / BORD as i32;
+            echantillons.push((128 + centre * amplitude / 32_767) as u8);
+            phase = phase.wrapping_add(pas);
+        }
+    }
+    echantillons
+}
+
+/// Les échantillons d'une batterie de `coups` coups, un par quart de seconde : chaque coup, un
+/// bruit tiré d'un générateur congruentiel semé d'une constante, qui s'éteint en 50 ms ; un coup
+/// sur deux plus fort.
+fn batterie(coups: usize) -> Vec<u8> {
+    const EXTINCTION: usize = 400;
+    let mut etat: u32 = 2_026;
+    let mut echantillons = Vec::with_capacity(coups * QUART_DE_SECONDE);
+    for coup in 0..coups {
+        let force = if coup % 2 == 0 { 100 } else { 60 };
+        for rang in 0..QUART_DE_SECONDE {
+            etat = etat.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let bruit = ((etat >> 16) & 0xFF) as i32 - 128;
+            let amplitude = force * EXTINCTION.saturating_sub(rang) as i32 / EXTINCTION as i32;
+            echantillons.push((128 + bruit * amplitude / 128) as u8);
+        }
+    }
+    echantillons
+}
+
+/// Un WAV de `echantillons` : `RIFF`, `WAVE`, `fmt ` (PCM, mono, `FREQUENCE`, 8 bits), puis
+/// `data`. Une trame par octet.
+fn wav(echantillons: &[u8]) -> Vec<u8> {
+    let donnees = echantillons.len() as u32;
+    let mut wav = b"RIFF".to_vec();
+    wav.extend_from_slice(&(36 + donnees).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes()); // le codage : PCM
+    wav.extend_from_slice(&1u16.to_le_bytes()); // les canaux
+    wav.extend_from_slice(&FREQUENCE.to_le_bytes());
+    wav.extend_from_slice(&FREQUENCE.to_le_bytes()); // les octets d'une seconde
+    wav.extend_from_slice(&1u16.to_le_bytes()); // l'alignement d'un bloc
+    wav.extend_from_slice(&8u16.to_le_bytes()); // les bits d'un échantillon
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&donnees.to_le_bytes());
+    wav.extend_from_slice(echantillons);
+    wav
+}
+
+/// Un AIFF de `echantillons`, en nombre pair : `FORM`, `AIFF`, `COMM` (mono, 8 bits,
+/// `FREQUENCE`), puis `SSND`, chaque échantillon signé.
+fn aiff(echantillons: &[u8]) -> Vec<u8> {
+    let trames = echantillons.len() as u32;
+    let mut aiff = b"FORM".to_vec();
+    aiff.extend_from_slice(&(46 + trames).to_be_bytes());
+    aiff.extend_from_slice(b"AIFFCOMM");
+    aiff.extend_from_slice(&18u32.to_be_bytes());
+    aiff.extend_from_slice(&1u16.to_be_bytes()); // les canaux
+    aiff.extend_from_slice(&trames.to_be_bytes());
+    aiff.extend_from_slice(&8u16.to_be_bytes()); // les bits d'un échantillon
+    aiff.extend_from_slice(&FREQUENCE_AIFF);
+    aiff.extend_from_slice(b"SSND");
+    aiff.extend_from_slice(&(8 + trames).to_be_bytes());
+    aiff.extend_from_slice(&[0; 8]); // le décalage et la taille d'un bloc
+    aiff.extend(echantillons.iter().map(|echantillon| echantillon ^ 0x80));
+    aiff
+}
+
+/// Une boîte `ftyp` seule, de 24 octets : sa taille, `ftyp`, la marque majeure `M4A `, sa
+/// version, puis les marques compatibles `M4A ` et `isom`. Sans `moov`, aucun son ne s'y lit.
+fn boite_ftyp() -> Vec<u8> {
+    let mut boite = 24u32.to_be_bytes().to_vec();
+    boite.extend_from_slice(b"ftypM4A ");
+    boite.extend_from_slice(&0x200u32.to_be_bytes());
+    boite.extend_from_slice(b"M4A isom");
+    boite
+}
+
+/// Un SMF 1 de deux pistes, 480 divisions à la noire : le tempo (120 à la noire) et la mesure
+/// (4/4), puis la voix, chaque note de `VOIX` d'une noire, une demi-seconde, comme `voix.wav`.
+fn voix_mid() -> Vec<u8> {
+    let mut tempo = b"\x00\xff\x51\x03\x07\xa1\x20\x00\xff\x58\x04\x04\x02\x18\x08".to_vec();
+    tempo.extend_from_slice(FIN_DE_PISTE);
+    let mut voix = b"\x00\xff\x03\x04voix".to_vec();
+    for (_, note) in VOIX {
+        voix.extend_from_slice(&[0x00, 0x90, note, 0x50]);
+        voix.extend_from_slice(&[0x83, 0x60, 0x80, note, 0x00]);
+    }
+    voix.extend_from_slice(FIN_DE_PISTE);
+    let mut midi = b"MThd\x00\x00\x00\x06\x00\x01\x00\x02\x01\xe0".to_vec();
+    for piste in [tempo, voix] {
+        midi.extend_from_slice(b"MTrk");
+        midi.extend_from_slice(&(piste.len() as u32).to_be_bytes());
+        midi.extend_from_slice(&piste);
+    }
+    midi
+}
+
+/// Une archive ZIP vide : sa seule fin de répertoire central, aucune entrée, puis un commentaire.
+fn archive_zip() -> Vec<u8> {
+    let commentaire = b"Archive vide de l'essai.";
+    let mut zip = b"PK\x05\x06".to_vec();
+    zip.extend_from_slice(&[0; 16]); // les disques, les entrées et le répertoire central
+    zip.extend_from_slice(&(commentaire.len() as u16).to_le_bytes());
+    zip.extend_from_slice(commentaire);
+    zip
+}
+
+/// Un PDF d'une page blanche, au format A4 : le catalogue, les pages, la page, puis la table des
+/// positions de ses objets, calculées.
+fn notice_pdf() -> Vec<u8> {
+    let objets = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>",
+    ];
+    let mut pdf = b"%PDF-1.4\n".to_vec();
+    let mut positions = Vec::new();
+    for (numero, objet) in (1..).zip(objets) {
+        positions.push(pdf.len());
+        pdf.extend_from_slice(format!("{numero} 0 obj\n{objet}\nendobj\n").as_bytes());
+    }
+    let table = pdf.len();
+    let mut fin = format!("xref\n0 {}\n0000000000 65535 f \n", objets.len() + 1);
+    for position in positions {
+        fin.push_str(&format!("{position:010} 00000 n \n"));
+    }
+    fin.push_str(&format!(
+        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n",
+        objets.len() + 1
+    ));
+    pdf.extend_from_slice(fin.as_bytes());
+    pdf
+}
+
+/// Les quinze fichiers du dossier de l'essai, dans l'ordre de leurs chemins, celui où la source
+/// sur fichiers les range.
+fn fichiers() -> Vec<Fichier> {
+    let fichier = |chemin, octets| Fichier { chemin, octets };
+    let demo_1 = wav(&notes(&[262, 330, 392, 523], DEMI_SECONDE));
+    let voix: Vec<u32> = VOIX.iter().map(|(hauteur, _)| *hauteur).collect();
+    vec![
+        fichier("Divers/archive.zip", archive_zip()),
+        fichier("Divers/notice.pdf", notice_pdf()),
+        fichier("Démos/Copie de Démo 1.wav", demo_1.clone()),
+        fichier("Démos/Démo 1.wav", demo_1),
+        fichier(
+            "Démos/Démo 2.wav",
+            wav(&notes(&[523, 440, 392, 330, 294, 262], DEMI_SECONDE)),
+        ),
+        fichier("Démos/Démo d'hiver 2 - 01_06_2015 18.42.m4a", boite_ftyp()),
+        fichier("Démos/Pont.aiff", aiff(&notes(&[349, 440], DEMI_SECONDE))),
+        fichier(
+            "Générées/Boucle 1.wav",
+            wav(&notes(&[220, 277, 330, 277], QUART_DE_SECONDE)),
+        ),
+        fichier(
+            "Générées/Boucle 2.wav",
+            wav(&notes(&[165, 196, 247, 196, 165, 147], QUART_DE_SECONDE)),
+        ),
+        fichier(
+            "Jeu A/basse.wav",
+            wav(&notes(&[131, 98, 110, 87, 131], DEMI_SECONDE)),
+        ),
+        fichier("Jeu A/batterie.wav", wav(&batterie(10))),
+        fichier("Jeu A/voix.mid", voix_mid()),
+        fichier("Jeu A/voix.wav", wav(&notes(&voix, DEMI_SECONDE))),
+        fichier("Textes/Ancien.txt", ANCIEN.to_vec()),
+        fichier("Textes/Pont du soir.cho", PONT_DU_SOIR.as_bytes().to_vec()),
+    ]
+}
+
+/// Écrit les fichiers de l'essai dans `dossier`, créé au besoin avec ses parents, et les rend.
+/// Un dossier qui existe et n'est pas vide, ne porterait-il qu'un dossier vide : `Echec::NonVide`,
+/// et rien ne s'écrit. Chaque fichier se crée neuf (`File::create_new`) : il n'en remplace aucun.
+fn ecrire_le_dossier(dossier: &Path) -> Result<Vec<Fichier>, Echec> {
+    match fs::read_dir(dossier) {
+        Ok(mut entrees) => {
+            if entrees.next().is_some() {
+                return Err(Echec::NonVide);
+            }
+        }
+        Err(erreur) if erreur.kind() == io::ErrorKind::NotFound => {}
+        Err(erreur) => return Err(Echec::Disque(dossier.to_path_buf(), erreur)),
+    }
+    let fichiers = fichiers();
+    for fichier in &fichiers {
+        let chemin = dossier.join(fichier.chemin);
+        let refus = |erreur| Echec::Disque(chemin.clone(), erreur);
+        if let Some(parent) = chemin.parent() {
+            fs::create_dir_all(parent).map_err(refus)?;
+        }
+        File::create_new(&chemin)
+            .and_then(|mut ecrit| ecrit.write_all(&fichier.octets))
+            .map_err(refus)?;
+    }
+    Ok(fichiers)
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let [dossier] = arguments.as_slice() else {
+        eprintln!("Usage : dossier_a_verser <dossier>");
+        return ExitCode::from(64);
+    };
+    let dossier = Path::new(dossier);
+    match ecrire_le_dossier(dossier) {
+        Ok(ecrits) => {
+            println!(
+                "{} fichiers écrits dans {} :",
+                ecrits.len(),
+                dossier.display()
+            );
+            for fichier in &ecrits {
+                println!("  {} ({} octets)", fichier.chemin, fichier.octets.len());
+            }
+            ExitCode::SUCCESS
+        }
+        Err(echec) => {
+            eprintln!("{echec}");
+            ExitCode::FAILURE
+        }
+    }
+}
 
 #[cfg(test)]
 #[path = "../tests/commun/mod.rs"]
