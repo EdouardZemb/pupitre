@@ -279,26 +279,33 @@ mod tests {
         let lues = [ligne_de("a"), ligne_de("b")];
         // Le volet de l'idée : le focus va à la ligne qui l'a ouvert, comme « Fermer ».
         assert_eq!(
-            cible_de_fermeture(&Volet::Idee("b".to_string()), &lues),
+            cible_de_fermeture(&Volet::Idee("b".to_string()), &lues, false),
             Some(cible_apres_le_volet("b", &lues))
         );
         // Sa ligne sortie de la fenêtre lue, à la liste.
         assert_eq!(
-            cible_de_fermeture(&Volet::Idee("c".to_string()), &lues),
+            cible_de_fermeture(&Volet::Idee("c".to_string()), &lues, false),
             Some(Cible::Liste)
         );
         // Le volet des retirées : le focus va au bouton « Idées retirées », comme « Fermer ».
         assert_eq!(
-            cible_de_fermeture(&Volet::Retirees, &lues),
+            cible_de_fermeture(&Volet::Retirees, &lues, false),
             Some(Cible::BoutonDesRetirees)
         );
         // Le volet du journal : le focus va au bouton « Journal du fonds », comme « Fermer ».
         assert_eq!(
-            cible_de_fermeture(&Volet::Journal, &lues),
+            cible_de_fermeture(&Volet::Journal, &lues, false),
             Some(Cible::BoutonDuJournal)
         );
+        // Le volet de l'import : le focus va au bouton « Importer un dossier… », comme « Fermer » ;
+        // pendant l'import, rien ne le ferme (balayage Q7).
+        assert_eq!(
+            cible_de_fermeture(&Volet::Import, &lues, false),
+            Some(Cible::BoutonDeLImport)
+        );
+        assert_eq!(cible_de_fermeture(&Volet::Import, &lues, true), None);
         // Aucun volet : rien ne se ferme, le focus ne bouge pas.
-        assert_eq!(cible_de_fermeture(&Volet::Aucun, &lues), None);
+        assert_eq!(cible_de_fermeture(&Volet::Aucun, &lues, false), None);
     }
 
     #[test]

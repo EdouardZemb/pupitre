@@ -220,21 +220,21 @@ mod tests {
         assert_eq!(page_du_fonds_vide(1, false), None);
         assert_eq!(page_du_fonds_vide(12, true), None);
         assert_eq!(
-            page_du_fonds_vide(0, false),
+            page_du_fonds_vide(0, false).map(|page| page.constats),
             Some([
                 "La boîte d'idées est vide.",
                 "Une idée se note dans le champ « Noter une idée »."
             ])
         );
         assert_eq!(
-            page_du_fonds_vide(0, true),
+            page_du_fonds_vide(0, true).map(|page| page.constats),
             Some([
                 "La boîte d'idées est vide.",
                 "Le fonds est en lecture seule : le bandeau dit pourquoi."
             ])
         );
         for lecture_seule in [false, true] {
-            for texte in page_du_fonds_vide(0, lecture_seule).unwrap() {
+            for texte in page_du_fonds_vide(0, lecture_seule).unwrap().constats {
                 // Un constat, jamais un ordre : aucun texte ne commence par un verbe à
                 // l'impératif, rétablir compris.
                 for verbe in [
@@ -252,6 +252,32 @@ mod tests {
                 assert!(!texte.contains("aucune idée"), "{texte}");
             }
         }
+    }
+
+    #[test]
+    fn la_page_d_un_fonds_vide_propose_d_importer() {
+        // Hors de la lecture seule, la page propose « Importer un dossier… » ; en lecture seule,
+        // qui refuse l'import dès l'inspection, non. Ses deux constats ne changent pas.
+        assert_eq!(
+            page_du_fonds_vide(0, false),
+            Some(PageDuFondsVide {
+                constats: [
+                    "La boîte d'idées est vide.",
+                    "Une idée se note dans le champ « Noter une idée »."
+                ],
+                importer: true,
+            })
+        );
+        assert_eq!(
+            page_du_fonds_vide(0, true),
+            Some(PageDuFondsVide {
+                constats: [
+                    "La boîte d'idées est vide.",
+                    "Le fonds est en lecture seule : le bandeau dit pourquoi."
+                ],
+                importer: false,
+            })
+        );
     }
 
     #[test]

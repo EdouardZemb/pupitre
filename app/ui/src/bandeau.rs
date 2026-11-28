@@ -420,6 +420,34 @@ mod tests {
     }
 
     #[test]
+    fn les_avertissements_de_deux_unites_restent_tous_les_deux() {
+        // Le refus d'un geste, puis les avertissements de deux unités de l'import : chacun
+        // s'ajoute, sans vider ceux d'avant ni le refus (balayage Q5).
+        let mut bandeau = Bandeau::default();
+        bandeau.apres_un_geste(&Err(refus(Raison::Impossible, "Un refus inventé.")));
+        bandeau.ajouter_un_avertissement("Un avertissement inventé.".to_string());
+        bandeau.ajouter_un_avertissement("Un second avertissement inventé.".to_string());
+        assert_eq!(
+            bandeau.emplacements(),
+            [
+                emplacement(Source::Etat, &[]),
+                emplacement(Source::Refus, &["Un refus inventé."]),
+                emplacement(
+                    Source::Avertissement,
+                    &[
+                        "Un avertissement inventé.",
+                        "Un second avertissement inventé.",
+                    ]
+                ),
+            ]
+        );
+        // L'issue réussie d'un geste, elle, les vide, et le refus avec eux : l'unité suivante
+        // effacerait ainsi l'avertissement de la précédente.
+        bandeau.apres_un_geste(&Ok(None));
+        assert_eq!(bandeau.messages(), Vec::new());
+    }
+
+    #[test]
     fn un_etat_ne_se_ferme_pas() {
         let illisible = "Un fichier du fonds est altéré : le fonds se lit sans écrire.";
         let mut bandeau = Bandeau::default();

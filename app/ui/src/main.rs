@@ -6,6 +6,7 @@ mod bandeau;
 mod boite;
 mod entete;
 mod export;
+mod import;
 mod natif;
 mod panneau_palette;
 mod recherche;
