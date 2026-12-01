@@ -1,4 +1,4 @@
-@docs/modele/methode.md
+@docs/modele/essentiel.md
 
 # pupitre
 
@@ -64,7 +64,7 @@ Les commandes de Rust, telles que la CI les lance. Deux usages du poste : chaque
 
 ## Invariants — ne jamais violer
 
-Les invariants communs sont dans `docs/modele/methode.md`. Ceux-ci sont propres au projet.
+Les invariants communs sont dans `docs/modele/essentiel.md`. Ceux-ci sont propres au projet.
 
 - Le persona est Sacha, jamais une personne réelle : la conception décrit un profil, pas quelqu'un.
 - Rien de personnel dans le dépôt : ni paroles, ni audio, ni prénom, ni chemin de machine ; les fichiers gérés par le modèle et le nom du compte `EdouardZemb` en sont exceptés. Le dépôt est public : une fuite y serait lue de tous, et l'historique la garderait.
