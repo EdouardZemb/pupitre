@@ -8,7 +8,8 @@
 //! Ce que l'import écrit se lit ici aussi (§ 31 · 2 ; questions 9, 18, 20 à 22) : les noms
 //! d'origine d'un contenu et son premier nom vu, ses origines déclarées, ce que le fonds porte déjà
 //! d'un contenu ou d'une prise en stems, les noms qu'a posés un import, les stems d'une prise, les
-//! imports, la tête de l'ouverture de chacun, leurs déclarations et les générateurs. Les clés
+//! imports, la tête de l'ouverture de chacun, leurs déclarations et les générateurs ; et, pour le
+//! protocole des captations, le format d'une prise et celui de chaque stem. Les clés
 //! d'une captation sont à plat, `<empreinte>/<clé>` : chacune se coupe à sa place (`lire_la_cle`),
 //! et le chemin d'un nom garde ses `/`. Une clé marque, à `true` (l'entrée d'un stem,
 //! `manifeste`, le lien d'un stem à son MIDI, un jeu déclaré, une origine), se lit à sa seule
@@ -724,9 +725,8 @@ pub fn premier_nom_vu(doc: &Automerge, empreinte: &str) -> Option<String> {
 /// Le premier nom vu de chaque contenu de `empreintes`, comme `premier_nom_vu`, en un seul passage
 /// sur `prises` pour les noms de leurs stems, quel que soit leur nombre : la fenêtre de la boîte
 /// d'un fonds juste importé, dont aucune idée n'a de texte, en nomme chaque ligne sans parcourir
-/// `prises` une fois par ligne (C1 de la revue de la PR (b)). Les noms sous les trois conteneurs
-/// se lisent par `noms_de`, chacun depuis son préfixe ; un contenu sans aucun nom n'a pas
-/// d'entrée.
+/// `prises` une fois par ligne. Les noms sous les trois conteneurs se lisent par `noms_de`,
+/// chacun depuis son préfixe ; un contenu sans aucun nom n'a pas d'entrée.
 pub fn premiers_noms_vus(
     doc: &Automerge,
     empreintes: &BTreeSet<String>,
@@ -916,14 +916,14 @@ fn chemins_des_noms(doc: &Automerge, conteneur: &str, empreinte: &str) -> BTreeS
 
 /// Ce que le fonds porte d'une prise en stems, de ses stems et de leurs MIDI, et les liens d'un
 /// stem à son MIDI déjà posés sous elle : chaque clé `<p>/stem/<s>/midi/<m>` de `prises`, en
-/// `DejaDeLaPrise::liens_midi` (revue de la tâche 6). Comme la doc d'`import::DejaDeLaPrise` :
-/// `stems[s].origines` et `midis[m].origines` sont les origines du contenu, à quelque rôle que ce
-/// soit ; elles se remplissent pour chaque stem et chaque MIDI du versement, même sous une prise
-/// neuve ; `captation` n'y sert que pour les MIDI (balayage Q14). L'entrée `<p>/stem/<s>`, à
-/// `true`, n'est pas un nom (balayage Q4). La prise est portée (`prise.captation`) dès qu'une clé
-/// de `prises` commence par `<manifeste>/` ; un stem, dès que son entrée est sous elle ; un MIDI,
-/// dès qu'une clé de `midi_verses` commence par `<m>/`. `prises` se parcourt une fois, depuis
-/// `<manifeste>/`.
+/// `DejaDeLaPrise::liens_midi`, pour qu'un import rejoué ne pose que le lien qui manque. Comme la
+/// doc d'`import::DejaDeLaPrise` : `stems[s].origines` et `midis[m].origines` sont les origines du
+/// contenu, à quelque rôle que ce soit ; elles se remplissent pour chaque stem et chaque MIDI du
+/// versement, même sous une prise neuve ; `captation` n'y sert que pour les MIDI (balayage Q14).
+/// L'entrée `<p>/stem/<s>`, à `true`, n'est pas un nom (balayage Q4). La prise est portée
+/// (`prise.captation`) dès qu'une clé de `prises` commence par `<manifeste>/` ; un stem, dès que
+/// son entrée est sous elle ; un MIDI, dès qu'une clé de `midi_verses` commence par `<m>/`.
+/// `prises` se parcourt une fois, depuis `<manifeste>/`.
 pub fn deja_de_la_prise(
     doc: &Automerge,
     manifeste: &str,
@@ -1139,6 +1139,49 @@ pub fn stems_de(doc: &Automerge, prise: &str) -> Vec<StemLu> {
             }
         })
         .collect()
+}
+
+/// Le format de la prise `empreinte`, `prises/<empreinte>/format`, que le protocole des captations
+/// sert (question 27). `None` si la clé est absente, si sa valeur n'est pas une chaîne, ou si la
+/// clé, coupée à sa place (`lire_la_cle`), n'est pas le fait `format` d'une empreinte : un chemin,
+/// ou une empreinte qui nommerait le fait d'un stem, ne nomme aucune prise.
+pub fn format_d_une_prise(doc: &Automerge, empreinte: &str) -> Option<String> {
+    let cle = format!("{empreinte}/{FORMAT}");
+    if !matches!(lire_la_cle(&cle), CleDeCaptation::Fait { fait: FORMAT, .. }) {
+        return None;
+    }
+    valeur(doc, &objet(doc, &ROOT, PRISES)?, &cle, chaine).flatten()
+}
+
+/// Le format de chaque stem de chaque prise en stems, sous son empreinte : `<p>/stem/<s>/format`,
+/// le stem énuméré par son entrée `<p>/stem/<s>` (balayage Q4), en un seul passage de `prises`
+/// (question 27). Une valeur qui n'est pas une chaîne se saute ; un conteneur absent, aucun.
+pub fn formats_des_stems(doc: &Automerge) -> BTreeMap<String, String> {
+    let Some(prises) = objet(doc, &ROOT, PRISES) else {
+        return BTreeMap::new();
+    };
+    let mut entrees: BTreeSet<String> = BTreeSet::new();
+    let mut formats: BTreeMap<String, String> = BTreeMap::new();
+    for element in doc.map_range(&prises, ..) {
+        let Value::Scalar(simple) = element.value.into_value() else {
+            continue;
+        };
+        match lire_la_cle(&element.key) {
+            CleDeCaptation::EntreeDuStem { stem, .. } => {
+                entrees.insert(stem.to_string());
+            }
+            CleDeCaptation::FaitDuStem {
+                stem, fait: FORMAT, ..
+            } => {
+                if let Some(format) = chaine(&simple) {
+                    formats.insert(stem.to_string(), format);
+                }
+            }
+            _ => {}
+        }
+    }
+    formats.retain(|stem, _| entrees.contains(stem));
+    formats
 }
 
 /// Un import, tel qu'il se lit sous `imports/<ULID>/…`.

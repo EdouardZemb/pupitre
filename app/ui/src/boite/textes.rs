@@ -33,7 +33,8 @@ pub(crate) const CONTENUS: [(Option<Contenu>, &str); 6] = [
     (Some(Contenu::TexteVerse), "texte versé"),
 ];
 
-/// « Annuler : <message> », ou « Rien à annuler » (question 30).
+/// « Annuler : <message> », ou « Rien à annuler » (question 30). Après un regroupement, le message
+/// est celui de son dernier `Regrouper` : le libellé nomme le seul geste qu'« Annuler » défait.
 pub(super) fn libelle_d_annulation(a_annuler: Option<&str>) -> String {
     match a_annuler {
         Some(message) => format!("Annuler : {message}"),
@@ -41,23 +42,49 @@ pub(super) fn libelle_d_annulation(a_annuler: Option<&str>) -> String {
     }
 }
 
+/// Ce que le volet de l'idée dit sous « Regrouper ici (N) » (R21 ; V10) : un regroupement de N
+/// captations envoie N `Regrouper`, et « Annuler » ne défait que le dernier.
+pub(super) const ANNULER_LE_DERNIER_REGROUPEMENT: &str =
+    "Annuler ne défait que le dernier regroupement : celui de la dernière captation.";
+
+/// Le bouton qui vide les choix à regrouper, sans rien envoyer au fonds, à côté de « Regrouper ici
+/// (N) » : il paraît dès qu'une captation est choisie, dans le volet d'une idée qui n'est pas
+/// retirée.
+pub(super) const VIDER_LES_CHOIX: &str = "Vider les choix";
+
+/// « Regrouper ici (N) », N le nombre des captations choisies que l'idée du volet ne porte pas
+/// encore (question 3).
+pub(super) fn libelle_du_regroupement(nombre: usize) -> String {
+    format!("Regrouper ici ({nombre})")
+}
+
+/// La page d'un fonds vide : ses deux constats, et si elle propose d'importer, par « Importer un
+/// dossier… ».
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct PageDuFondsVide {
+    pub(super) constats: [&'static str; 2],
+    pub(super) importer: bool,
+}
+
 /// La page d'un fonds vide, quand aucune idée n'est interrogée (`considerees` vaut 0, Pupitre neuf
 /// compris) : deux constats, jamais un ordre. Le premier dit la boîte d'idées vide, ce qui reste
 /// vrai quand toutes les idées sont retirées : seule une idée retirée quitte la boîte, et le fonds
 /// la garde. En lecture seule, le second renvoie au bandeau. Une recherche qui ne trouve rien
-/// n'est pas un fonds vide : ses idées sont interrogées, et la liste vide dit son compte.
-pub(super) fn page_du_fonds_vide(
-    considerees: u64,
-    lecture_seule: bool,
-) -> Option<[&'static str; 2]> {
-    (considerees == 0).then_some([
-        "La boîte d'idées est vide.",
-        if lecture_seule {
-            "Le fonds est en lecture seule : le bandeau dit pourquoi."
-        } else {
-            "Une idée se note dans le champ « Noter une idée »."
-        },
-    ])
+/// n'est pas un fonds vide : ses idées sont interrogées, et la liste vide dit son compte. Hors de
+/// la lecture seule, la page propose aussi d'importer ; en lecture seule, qui refuse l'import dès
+/// l'inspection, non.
+pub(super) fn page_du_fonds_vide(considerees: u64, lecture_seule: bool) -> Option<PageDuFondsVide> {
+    (considerees == 0).then_some(PageDuFondsVide {
+        constats: [
+            "La boîte d'idées est vide.",
+            if lecture_seule {
+                "Le fonds est en lecture seule : le bandeau dit pourquoi."
+            } else {
+                "Une idée se note dans le champ « Noter une idée »."
+            },
+        ],
+        importer: !lecture_seule,
+    })
 }
 
 /// Un texte, ou `—` s'il n'y en a pas, ou s'il est vide.
@@ -81,10 +108,16 @@ fn mot_de_la_provenance(provenance: &Provenance) -> &'static str {
     }
 }
 
-/// Les cases d'une ligne : le texte, ou `—` ; les étiquettes, `#a #b`, ou `—` ; « reliée » ou
-/// « non reliée » ; « captée » ou « importée » (question 25).
+/// Les cases d'une ligne : le texte ; sans texte, le nom de son fichier, le premier nom vu de sa
+/// première captation (`nom_de_fichier`), après « Fichier : » (question 4) ; sans l'un ni l'autre,
+/// `—` ; un texte ou un nom vide n'en est pas un. Puis les étiquettes, `#a #b`, ou `—` ; « reliée »
+/// ou « non reliée » ; « captée » ou « importée » (question 25).
 pub(super) fn texte_de_la_ligne(ligne: &LigneDeLaBoite) -> String {
-    texte_ou_tiret(ligne.texte.as_deref())
+    match (ligne.texte.as_deref(), ligne.nom_de_fichier.as_deref()) {
+        (Some(texte), _) if !texte.is_empty() => texte.to_string(),
+        (_, Some(nom)) if !nom.is_empty() => format!("Fichier : {nom}"),
+        _ => CASE_VIDE.to_string(),
+    }
 }
 
 pub(super) fn etiquettes_de_la_ligne(ligne: &LigneDeLaBoite) -> String {
@@ -134,9 +167,10 @@ pub(super) fn provenance_de_la_ligne(ligne: &LigneDeLaBoite) -> &'static str {
     mot_de_la_provenance(&ligne.provenance)
 }
 
-/// Le nom d'une ligne, que dit son bouton : sa date `date`, son texte, ses étiquettes et sa durée,
-/// chacune nommée, son état et sa provenance. Les titres des colonnes, cachés aux lecteurs d'écran,
-/// ne disent pas quel tiret est l'étiquette et lequel la durée ; le nom le dit.
+/// Le nom d'une ligne, que dit son bouton : sa date `date`, son texte ou le nom de son fichier
+/// (`texte_de_la_ligne`), ses étiquettes et sa durée, chacune nommée, son état et sa provenance.
+/// Les titres des colonnes, cachés aux lecteurs d'écran, ne disent pas quel tiret est l'étiquette
+/// et lequel la durée ; le nom le dit.
 pub(super) fn nom_de_la_ligne(date: &str, ligne: &LigneDeLaBoite) -> String {
     format!(
         "{date} · {} · étiquettes {} · durée {} · {} · {}",
@@ -220,21 +254,21 @@ mod tests {
         assert_eq!(page_du_fonds_vide(1, false), None);
         assert_eq!(page_du_fonds_vide(12, true), None);
         assert_eq!(
-            page_du_fonds_vide(0, false),
+            page_du_fonds_vide(0, false).map(|page| page.constats),
             Some([
                 "La boîte d'idées est vide.",
                 "Une idée se note dans le champ « Noter une idée »."
             ])
         );
         assert_eq!(
-            page_du_fonds_vide(0, true),
+            page_du_fonds_vide(0, true).map(|page| page.constats),
             Some([
                 "La boîte d'idées est vide.",
                 "Le fonds est en lecture seule : le bandeau dit pourquoi."
             ])
         );
         for lecture_seule in [false, true] {
-            for texte in page_du_fonds_vide(0, lecture_seule).unwrap() {
+            for texte in page_du_fonds_vide(0, lecture_seule).unwrap().constats {
                 // Un constat, jamais un ordre : aucun texte ne commence par un verbe à
                 // l'impératif, rétablir compris.
                 for verbe in [
@@ -252,6 +286,32 @@ mod tests {
                 assert!(!texte.contains("aucune idée"), "{texte}");
             }
         }
+    }
+
+    #[test]
+    fn la_page_d_un_fonds_vide_propose_d_importer() {
+        // Hors de la lecture seule, la page propose « Importer un dossier… » ; en lecture seule,
+        // qui refuse l'import dès l'inspection, non. Ses deux constats ne changent pas.
+        assert_eq!(
+            page_du_fonds_vide(0, false),
+            Some(PageDuFondsVide {
+                constats: [
+                    "La boîte d'idées est vide.",
+                    "Une idée se note dans le champ « Noter une idée »."
+                ],
+                importer: true,
+            })
+        );
+        assert_eq!(
+            page_du_fonds_vide(0, true),
+            Some(PageDuFondsVide {
+                constats: [
+                    "La boîte d'idées est vide.",
+                    "Le fonds est en lecture seule : le bandeau dit pourquoi."
+                ],
+                importer: false,
+            })
+        );
     }
 
     #[test]
@@ -360,5 +420,64 @@ mod tests {
             entete_du_journal(3, empreinte),
             "3 entrées · empreinte 570cda"
         );
+    }
+
+    #[test]
+    fn une_idee_sans_texte_se_nomme_par_le_nom_de_son_fichier() {
+        // Question 4 : sans texte, la case du texte dit le nom de son fichier, le premier nom vu de
+        // sa première captation, après « Fichier : », et le nom de la ligne le porte.
+        let nom = "Démos/Démo d'hiver 2 - 01_06_2015 18.42.m4a";
+        let mut sans_texte = ligne(None, &[]);
+        sans_texte.nom_de_fichier = Some(nom.to_string());
+        sans_texte.provenance = Provenance::Importee {
+            par: Appareil::Etabli,
+            depuis: "import-invente".to_string(),
+        };
+        assert_eq!(
+            texte_de_la_ligne(&sans_texte),
+            "Fichier : Démos/Démo d'hiver 2 - 01_06_2015 18.42.m4a"
+        );
+        assert_eq!(
+            nom_de_la_ligne("3 novembre 2026", &sans_texte),
+            format!(
+                "3 novembre 2026 · Fichier : {nom} · étiquettes — · durée — · non reliée · importée"
+            )
+        );
+        // Avec un texte, le texte ; un texte vide n'en est pas un.
+        let mut avec_texte = sans_texte.clone();
+        avec_texte.texte = Some("Une idée de pont".to_string());
+        assert_eq!(texte_de_la_ligne(&avec_texte), "Une idée de pont");
+        avec_texte.texte = Some(String::new());
+        assert_eq!(texte_de_la_ligne(&avec_texte), format!("Fichier : {nom}"));
+        // Sans l'un ni l'autre, `—`.
+        assert_eq!(texte_de_la_ligne(&ligne(None, &[])), "—");
+    }
+
+    #[test]
+    fn l_annulation_d_un_regroupement_se_dit() {
+        // R21 ; V10 : sous « Regrouper ici (N) », le volet dit qu'« Annuler » ne défait que le
+        // dernier regroupement ; le libellé d'« Annuler » nomme ce geste, par son message.
+        assert_eq!(
+            ANNULER_LE_DERNIER_REGROUPEMENT,
+            "Annuler ne défait que le dernier regroupement : celui de la dernière captation."
+        );
+        let dernier = "Idée du 14 novembre : prise regroupée, idée du 15 novembre retirée";
+        assert_eq!(
+            libelle_d_annulation(Some(dernier)),
+            format!("Annuler : {dernier}")
+        );
+    }
+
+    #[test]
+    fn vider_les_choix_se_dit() {
+        // Le recours d'une captation choisie qui ne peut plus se regrouper, son idée retirée hors
+        // du volet : le bouton dit son geste, sans nombre.
+        assert_eq!(VIDER_LES_CHOIX, "Vider les choix");
+    }
+
+    #[test]
+    fn regrouper_ici_dit_le_nombre_des_captations_a_regrouper() {
+        assert_eq!(libelle_du_regroupement(2), "Regrouper ici (2)");
+        assert_eq!(libelle_du_regroupement(1), "Regrouper ici (1)");
     }
 }
